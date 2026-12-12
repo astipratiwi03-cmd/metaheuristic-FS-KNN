@@ -1212,6 +1212,21 @@ div[class*="st-key-picker"] hr{margin:.8rem 0!important}
 .sec-h h2{margin:0!important;padding:0!important}
 .sec-h p{margin:.2rem 0 0!important}
 .sec-h{margin:2rem 0 1rem!important}
+.fgtot{display:inline-block;font-size:.92rem;font-weight:800;color:var(--ink);background:color-mix(in srgb,var(--c) 14%,#fff);border-radius:999px;padding:.25rem .85rem;margin:.2rem 0 .5rem}
+.fgfs{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.35rem}
+.fgf{display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;font-weight:700;color:var(--ink);background:#F4F5FA;border-radius:10px;padding:.28rem .65rem}
+.fgf i{font-style:normal;font-weight:600;color:var(--muted)}
+.why-eq{margin:1.1rem 0 .9rem!important}
+.howto{margin-bottom:1rem}
+.fml{font-family:"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;font-size:.86rem;line-height:1.5;color:var(--ink);background:#F4F5FA;border-radius:12px;padding:.6rem .85rem;margin-top:.5rem;overflow-x:auto}
+.fml.big{font-size:.98rem;font-weight:700;text-align:center;padding:.8rem 1rem;margin:.9rem 0;background:linear-gradient(135deg,#F3F5FF,#FBF2FF)}
+.fml.big span{display:block;font-family:inherit;font-size:.8rem;font-weight:500;color:var(--muted);margin-top:.15rem}
+.stl{display:flex;flex-direction:column;gap:.55rem;margin-top:.35rem}
+.stl>div{display:flex;gap:.7rem;align-items:flex-start}
+.stl>div>i{flex:none;width:1.55rem;height:1.55rem;border-radius:50%;background:#EEF0FD;color:var(--act);display:grid;place-items:center;font-size:.8rem;font-weight:800;font-style:normal;margin-top:.05rem}
+.stl p{margin:0!important;font-size:.93rem!important;line-height:1.55!important}
+.fml{font-size:.74rem;white-space:nowrap}
+.fml.big{font-size:.98rem;white-space:normal}
 </style>
 
 
@@ -2731,7 +2746,7 @@ def page_home():
         ("Fitur", "Satu kolom data, misalnya ukuran sel atau satu gen."),
         ("Kromosom / mask", "Daftar centang 0 dan 1. Angka 1 berarti fitur dipakai, 0 berarti dibuang."),
         ("Fitness", "Skor kualitas satu solusi. Makin <b>kecil</b> makin bagus (0,8 × error + 0,2 × porsi fitur)."),
-        ("MICC", "Saringan awal: tiap fitur diberi skor, lalu hanya yang teratas diteruskan ke pencarian."),
+        ("MICC", "Singkatan dari <i>Mutually Informed Correlation Coefficient</i>. Saringan awal: tiap fitur diberi skor, lalu hanya yang teratas diteruskan ke pencarian."),
         ("Validation vs test", "Validation dipakai untuk memilih solusi saat mencari. Test disimpan dan dipakai sekali di akhir."),
         ("F1-macro", "Rata-rata skor F1 tiap kelas, jadi tetap adil walau jumlah tiap kelas tidak seimbang."),
         ("k (tetangga)", "Berapa tetangga terdekat yang dilihat KNN sebelum memutuskan kelas."),
@@ -2883,85 +2898,53 @@ def _fg_row(ds: str, label: str, r, vmax: float, color: str) -> str:
 
 
 def _render_feature_guide(ds: str):
-    info, meta = DATASET_INFO[ds], DS_META[ds]
-    eff = feature_effect(ds)
-    eff_map = eff.set_index("feature") if not eff.empty else None
-    vmax = float(eff["abs_d"].max()) if not eff.empty else 1.0
-    col = meta["color"]
+    """Daftar fitur per dataset: jumlahnya ditulis jelas, lalu tiap fitur ditampilkan satu per satu."""
+    col = DS_META[ds]["color"]
 
-    def get(raw):
-        return eff_map.loc[raw] if (eff_map is not None and raw in eff_map.index) else None
-
-    howto = ('<div class="fghow"><b>Cara membaca batang:</b> makin panjang, makin kuat fitur itu membedakan dua kelas '
-             '(selisih rata-rata kedua kelas dibagi sebarannya, atau Cohen\'s d). Label berwarna di kanan menunjukkan kelas yang rata-rata nilainya lebih tinggi. '
-             'Ini ukuran satu fitur sendirian, bukan ukuran pentingnya fitur saat digabung dengan fitur lain.</div>')
-
-    def intro(title, sub, body, analogy="", note=""):
+    def intro(title, sub, total, body, analogy="", note=""):
         an = f'<div class="analogy"><b>Analogi:</b> {analogy}</div>' if analogy else ""
         nt = f'<div class="small">{note}</div>' if note else ""
-        html(f'<div class="fgintro" style="--c:{col}"><div class="card-h"><h3>{title}</h3><span>{sub}</span></div><p>{body}</p>{an}{nt}</div>')
+        html(f'<div class="fgintro" style="--c:{col}"><div class="card-h"><h3>{title}</h3><span>{sub}</span></div>'
+             f'<div class="fgtot">Total: {total}</div><p>{body}</p>{an}{nt}</div>')
+
+    def chips(items):
+        return '<div class="fgfs">' + "".join(f'<span class="fgf"><i>{a}</i>{b}</span>' for a, b in items) + '</div>'
 
     if ds == "WDBC":
-        intro("10 hal yang diukur dari inti sel", "tiap hal punya 3 versi, total 30 fitur",
+        intro("10 hal yang diukur dari inti sel", "tiap hal punya 3 versi", "30 fitur (10 ukuran × 3 versi)",
               "Dari foto mikroskop, komputer menandai tepi inti sel lalu mengukur bentuknya. Tiap ukuran dihitung dalam tiga versi: "
               + ", ".join(f"<b>{n}</b> ({d})" for _, n, d in WD_STATS) + ".")
-        order = st.radio("Urutkan kartu", ["Urutan asli", "Paling membedakan kelas"], horizontal=True, key="fg_order_wdbc")
-        idx = list(range(10))
-        top_of = {}
-        for i in idx:
-            vals = [float(get(f"feature_{i + 1 + 10 * t}")["abs_d"]) if get(f"feature_{i + 1 + 10 * t}") is not None else 0.0 for t in range(3)]
-            top_of[i] = max(vals)
-        rank = {i: r for r, i in enumerate(sorted(idx, key=lambda j: -top_of[j]))}
-        if order.startswith("Paling"):
-            idx.sort(key=lambda j: rank[j])
         cards = []
-        for i in idx:
-            key, name, arti, analogi = WD_MEASURES[i]
-            star = '<span class="fgstar">★ paling membedakan</span>' if rank[i] < 3 and eff_map is not None else ""
-            rws = "".join(_fg_row(ds, WD_STATS[t][1].split(" ")[0], get(f"feature_{i + 1 + 10 * t}"), vmax, col) for t in range(3))
-            cards.append(f'<div class="fgc" style="--c:{col}"><div class="fgh"><span class="fgn">{i + 1}</span><b>{name}</b>{star}</div>'
-                         f'<p>{arti}</p><div class="fgan">{analogi}</div><div class="fgrows">{rws}</div></div>')
+        for i, (key, name, arti, analogi) in enumerate(WD_MEASURES):
+            fs = chips([(f"Fitur {i + 1 + 10 * t}", WD_STATS[t][1].split(" ")[0]) for t in range(3)])
+            cards.append(f'<div class="fgc" style="--c:{col}"><div class="fgh"><span class="fgn">{i + 1}</span><b>{name}</b></div>'
+                         f'<p>{arti}</p><div class="fgan">{analogi}</div>{fs}</div>')
         html(f'<div class="fgd two">{"".join(cards)}</div>')
-        html(howto)
 
     elif ds == "SPECTF":
-        intro("22 area jantung, masing-masing diukur dua kali", "44 fitur = 22 ROI × (Rest dan Stress)",
+        intro("22 area jantung, masing-masing diukur dua kali", "22 area × 2 kondisi", "44 fitur (22 ROI × Rest dan Stress)",
               "<b>ROI</b> (Region of Interest) adalah satu area otot jantung pada citra pemindaian. <b>Rest</b> berarti pemindaian saat pasien beristirahat, "
               "<b>Stress</b> saat jantung diberi beban (olahraga atau obat). Nilai tiap fitur adalah intensitas pada area itu (skala 0 sampai 100): "
               "makin tinggi, makin banyak aliran darah yang terdeteksi.",
               "bandingkan aliran air di 22 pipa saat keran pelan (Rest) dan saat dibuka penuh (Stress). Pipa yang alirannya anjlok saat dibuka penuh mungkin tersumbat.",
               "Dataset ini tidak menyertakan nama anatomis tiap ROI, jadi kita menyebutnya ROI 1 sampai 22.")
-        top_ids = set()
-        if eff_map is not None:
-            best = sorted(range(1, 23), key=lambda r: -max(float(get(f"feature_{2 * r - 1}")["abs_d"]) if get(f"feature_{2 * r - 1}") is not None else 0,
-                                                         float(get(f"feature_{2 * r}")["abs_d"]) if get(f"feature_{2 * r}") is not None else 0))
-            top_ids = set(best[:3])
         cards = []
         for roi in range(1, 23):
-            star = '<span class="fgstar">★</span>' if roi in top_ids else ""
-            cards.append(f'<div class="fgc" style="--c:{col}"><div class="fgh"><span class="fgn">{roi}</span><b>ROI {roi}</b>{star}</div>'
-                         f'<div class="fgrows">{_fg_row(ds, "Rest", get(f"feature_{2 * roi - 1}"), vmax, col)}{_fg_row(ds, "Stress", get(f"feature_{2 * roi}"), vmax, col)}</div></div>')
+            fs = chips([(f"Fitur {2 * roi - 1}", "Rest"), (f"Fitur {2 * roi}", "Stress")])
+            cards.append(f'<div class="fgc" style="--c:{col}"><div class="fgh"><span class="fgn">{roi}</span><b>ROI {roi}</b></div>{fs}</div>')
         html(f'<div class="fgd three">{"".join(cards)}</div>')
-        html(howto + '<div class="small">Tanda ★ menandai tiga area yang paling membedakan kelas.</div>')
 
     else:  # Leukemia
-        intro("5.147 fitur = 5.147 gen", "diukur serentak dengan DNA microarray",
+        intro("5.147 fitur = 5.147 gen", "diukur serentak dengan DNA microarray", "5.147 fitur (1 fitur = 1 gen)",
               "Setiap gen punya tingkat aktivitas (<b>ekspresi</b>) di sel pasien. Chip <b>microarray</b> mengukur ribuan gen sekaligus, sehingga satu pasien menghasilkan ribuan angka. "
               "Setiap fitur di sini adalah ekspresi satu gen (atau probe), diberi nama <code>Attr_1</code> sampai <code>Attr_5147</code>.",
               "panel 5.147 lampu indikator. Pasien ALL dan AML punya pola lampu menyala yang berbeda, tetapi hanya segelintir lampu yang benar-benar menentukan. Sisanya hanya ramai-ramai.",
               "Penting: file ini hanya berisi nomor atribut, bukan nama gen, jadi dashboard tidak bisa menyebut fungsi biologis tiap gen. "
               "Rasio fitur terhadap sampel mencapai 71,5 : 1, sehingga tanpa seleksi fitur KNN mudah tertipu oleh noise.")
-        if eff_map is not None:
-            top = eff.sort_values("abs_d", ascending=False).head(15)
-            cards = []
-            for rank_, (_, r) in enumerate(top.iterrows(), 1):
-                cards.append(f'<div class="fgc slim" style="--c:{col}"><div class="fgh"><span class="fgn">{rank_}</span><b>{feat_label(ds, r["feature"])}</b></div>'
-                             f'<div class="fgrows">{_fg_row(ds, "d", r, vmax, col)}</div></div>')
-            html('<div class="sec-h" style="margin:.4rem 0 .8rem"><h2 style="font-size:1.2rem">15 gen yang paling membedakan ALL dan AML</h2><p style="font-size:1rem">dari 5.147 gen</p></div>'
-                 f'<div class="fgd three">{"".join(cards)}</div>')
-            html(howto)
-        else:
-            st.info("Data hasil preprocessing belum tersedia, sehingga daftar gen pembeda tidak bisa ditampilkan.")
+        html(f'<div class="fgc" style="--c:{col}"><div class="fgh"><b>Daftar fitur</b></div>'
+             '<p>Karena jumlahnya ribuan, fitur tidak ditampilkan satu per satu. Semuanya hanya diberi nomor urut:</p>'
+             + chips([("Fitur 1", "Attr_1"), ("Fitur 2", "Attr_2"), ("Fitur 3", "Attr_3"), ("…", "…"), ("Fitur 5.147", "Attr_5147")])
+             + '</div>')
 
 
 def page_data():
@@ -3115,10 +3098,8 @@ def page_data():
             fun.append(f'<div class="why-st"><div class="why-sh"><span>{lbl}</span><b>{n:,}</b>{pct}</div>'
                        f'<div class="why-bar"><i style="width:{w:.1f}%;background:{c}"></i></div><small>{sub}</small></div>')
         html(f'<div class="why-fun"><div class="card-h"><h3>Dari semua fitur sampai solusi akhir</h3><span>{ratio:.2f} fitur per sampel</span></div>{"".join(fun)}</div>')
-        html('<div class="why-micc"><div class="why-mh"><b>MICC itu apa?</b> Saringan awal yang cepat sebelum metaheuristic bekerja.</div>'
-             '<div class="why-eq"><span class="eq-a">0,9 × relevansi</span><span class="eq-o">−</span><span class="eq-b">0,1 × redundansi</span><span class="eq-o">=</span><span class="eq-c">skor MICC</span></div>'
-             '<div class="why-two"><div><b>Relevan</b><p>fitur membantu menebak kelas.</p></div><div><b>Redundan</b><p>fitur mirip dengan fitur lain, jadi hanya menambah beban.</p></div>'
-             '<div><b>Lolos filter</b><p>skor tertinggi diteruskan, lalu metaheuristic memilih subset terbaik dari yang lolos.</p></div></div></div>')
+        html('<div class="why-micc"><div class="why-mh"><b>MICC</b> (<i>Mutually Informed Correlation Coefficient</i>) adalah saringan awal yang menilai tiap fitur sebelum metaheuristic bekerja. '
+             'Cara menghitungnya dijelaskan di halaman <b>3 · Feature Selection</b>.</div></div>')
         if not mc.empty:
             t10 = mc.head(10).copy()
             t10["Label"] = t10["feature_name"].map(lambda x: feat_label(DS, x))
@@ -3131,23 +3112,41 @@ def page_data():
             fig_mb.update_yaxes(showgrid=False)
             style_fig(fig_mb, 360, "10 fitur dengan skor MICC tertinggi", "Fitur-fitur ini hampir pasti lolos ke tahap metaheuristic.", legend=False)
             plot(fig_mb)
-            with st.expander("Untuk yang penasaran: relevansi lawan redundansi"):
-                kd = n_keep
-                mp = mc.head(min(300, len(mc))).copy()
-                mp["Status"] = np.where(np.arange(len(mp)) < kd, "Lolos filter", "Tersaring")
-                fig_sc = go.Figure()
-                for st_lbl, col_st, sz in [("Tersaring", "#94A3B8", 7), ("Lolos filter", meta["color"], 10)]:
-                    sub_s = mp[mp["Status"] == st_lbl]
-                    if not sub_s.empty:
-                        fig_sc.add_trace(go.Scatter(
-                            x=sub_s["mean_abs_pcc"], y=sub_s["mi_score"], mode="markers", name=st_lbl,
-                            marker=dict(size=sz, color=col_st, opacity=0.85 if st_lbl == "Lolos filter" else 0.5, line=dict(width=1, color=WHITE)),
-                            customdata=np.column_stack([sub_s["feature_name"].map(lambda x: feat_label(DS, x))]),
-                            hovertemplate="<b>%{customdata[0]}</b><br>relevansi (MI): %{y:.4f}<br>redundansi (|PCC|): %{x:.4f}<extra></extra>"))
-                fig_sc.update_xaxes(title="Redundansi: rata-rata |korelasi| dengan fitur lain (makin kecil makin baik)")
-                fig_sc.update_yaxes(title="Relevansi: mutual information (makin besar makin baik)")
-                style_fig(fig_sc, 360, "Fitur terbaik berkumpul di pojok kiri atas", "Kiri atas = relevan sekaligus tidak mirip fitur lain.")
-                plot(fig_sc)
+            # Plot relevansi vs redundansi: semua fitur ditampilkan, yang lolos filter diberi warna
+            mp = mc.copy().reset_index(drop=True)
+            mp["Status"] = np.where(np.arange(len(mp)) < n_keep, "Lolos filter", "Tersaring")
+            mp["Label"] = mp["feature_name"].map(lambda x: feat_label(DS, x))
+            small = len(mp) <= 60
+            fig_sc = go.Figure()
+            for st_lbl, col_st in [("Tersaring", "#B8C0D4"), ("Lolos filter", meta["color"])]:
+                sub_s = mp[mp["Status"] == st_lbl]
+                if sub_s.empty:
+                    continue
+                fig_sc.add_trace(go.Scatter(
+                    x=sub_s["mean_abs_pcc"], y=sub_s["mi_score"], mode="markers", name=st_lbl,
+                    marker=dict(size=(13 if small else 8) if st_lbl == "Lolos filter" else (11 if small else 6), color=col_st,
+                                opacity=0.9 if st_lbl == "Lolos filter" else 0.55, line=dict(width=1, color=WHITE)),
+                    customdata=sub_s[["Label"]].to_numpy(),
+                    hovertemplate="<b>%{customdata[0]}</b><br>relevansi (MI): %{y:.4f}<br>redundansi (|PCC|): %{x:.4f}<extra></extra>"))
+            xr = [float(mp["mean_abs_pcc"].min()), float(mp["mean_abs_pcc"].max())]
+            yr = [0.0, float(mp["mi_score"].max())]
+            fig_sc.update_xaxes(title="Redundansi: rata-rata |korelasi| dengan fitur lain (makin ke kiri makin baik)",
+                                range=[max(0.0, xr[0] - 0.03), xr[1] + 0.03], gridcolor="#EEF0F6", zeroline=False)
+            fig_sc.update_yaxes(title="Relevansi: mutual information (makin ke atas makin baik)",
+                                range=[-0.01, yr[1] * 1.18], gridcolor="#EEF0F6", zeroline=False)
+            fig_sc.add_annotation(xref="paper", yref="paper", x=0.01, y=0.99, showarrow=False, xanchor="left", yanchor="top",
+                                  text="<b>Pojok kiri atas = ideal</b><br>relevan dan tidak mirip fitur lain",
+                                  font=dict(size=12, color=INK), align="left", bgcolor="rgba(255,255,255,.85)", borderpad=4)
+            style_fig(fig_sc, 460, "Relevansi vs redundansi tiap fitur",
+                      f"Setiap titik adalah satu fitur. Berwarna = {n_keep:,} fitur yang lolos filter, abu-abu = tersaring.")
+            plot(fig_sc, key=f"micc_scatter_{DS}")
+            try:
+                _pas, _ts = mp[mp["Status"] == "Lolos filter"], mp[mp["Status"] == "Tersaring"]
+                if not _ts.empty:
+                    meaning(f"Dari {len(mp):,} fitur, {len(_pas):,} lolos. Fitur yang lolos rata-rata lebih relevan (MI {_pas['mi_score'].mean():.3f} vs {_ts['mi_score'].mean():.3f}) "
+                            f"dan sedikit lebih tidak redundan (|PCC| {_pas['mean_abs_pcc'].mean():.2f} vs {_ts['mean_abs_pcc'].mean():.2f}).")
+            except Exception:
+                pass
 
 
 
@@ -3603,7 +3602,25 @@ def page_meta():
              f'<div class="vrow"><div class="vtop"><span>Bagian error KNN</span><span>{term_err:.5f}</span></div><div class="vtrack"><div class="vfill" style="width:{p_err:.1f}%;background:{BLUE}"></div></div></div>'
              f'<div class="vrow"><div class="vtop"><span>Bagian jumlah fitur</span><span>{term_feat:.5f}</span></div><div class="vtrack"><div class="vfill" style="width:{100 - p_err:.1f}%;background:{PINK}"></div></div></div></div>')
 
-    section("Three Methods, One Goal", "Ketiganya mencari daftar centang terbaik, hanya caranya berbeda.", num="C")
+    section("Which Features Enter the Search? (MICC)", "Filter awal yang menyaring fitur sebelum GA, SA, atau Hybrid bekerja. MICC = Mutually Informed Correlation Coefficient.", num="C")
+    html('<div class="fgd two">'
+         '<div class="fgc" style="--c:#3F51E0"><div class="fgh"><span class="fgn">R</span><b>Relevansi: Mutual Information (MI)</b></div>'
+         '<p>Mengukur seberapa besar informasi fitur <i>f</i> tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas.</p>'
+         '<div class="fml">MI(f; y) = Σ<sub>x,c</sub> p(x, c) · log [ p(x, c) / ( p(x) · p(c) ) ]</div></div>'
+         '<div class="fgc" style="--c:#E4506F"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |korelasi Pearson|</b></div>'
+         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, dengan ρ sebagai korelasi Pearson. Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
+         '<div class="fml">Red(f) = 1/(n − 1) · Σ<sub>g≠f</sub> | ρ(f, g) |</div></div></div>')
+    html('<div class="fml big">skor MICC(f) = 0,9 · MI(f; y) − 0,1 · Red(f)<span>relevansi diutamakan, redundansi menjadi penalti</span></div>')
+    html('<div class="card"><div class="card-h"><h3>Urutan kerja MICC</h3><span>dihitung dari data inner-train saja</span></div><div class="stl">'
+         '<div><i>1</i><p><b>Relevansi.</b> Hitung MI(f; y) untuk setiap fitur terhadap kelas.</p></div>'
+         '<div><i>2</i><p><b>Redundansi.</b> Hitung Red(f), rata-rata |korelasi| setiap fitur terhadap fitur lainnya.</p></div>'
+         '<div><i>3</i><p><b>Skor.</b> Gabungkan menjadi skor MICC dengan bobot 0,9 dan 0,1.</p></div>'
+         '<div><i>4</i><p><b>Seleksi.</b> Urutkan dari skor tertinggi dan ambil <i>d</i> fitur teratas (WDBC 20 dari 30, SPECTF 30 dari 44, Leukemia 500 dari 5.147).</p></div>'
+         '<div><i>5</i><p><b>Pencarian.</b> GA, SA, atau Hybrid mencari subset terbaik hanya dari <i>d</i> fitur itu.</p></div>'
+         '<div><i>6</i><p><b>Clustering.</b> Pada skenario <code>MICC_CLUSTER</code>, populasi awal dibentuk dengan mengelompokkan kandidat acak berdasarkan kemiripan, lalu solusi terbaik tiap kelompok dipakai sebagai titik awal.</p></div>'
+         '</div></div>')
+
+    section("Three Methods, One Goal", "Ketiganya mencari daftar centang terbaik, hanya caranya berbeda.", num="D")
     def _mc2(key, ico, name, tag, analogy, tiles):
         tl = "".join(f'<div class="mc2s"><i>{n}</i><div><b>{k}{"" if k.endswith("?") else ":"}</b> {v}</div></div>' for n, (k, v) in enumerate(tiles, 1))
         return (f'<div class="mc2" style="--c:{ALG_COLOR[key]};--t:{ALG_TEXT[key]}">'
@@ -3631,7 +3648,7 @@ def page_meta():
                    ("Hasil SA", "jadi populasi awal GA"), ("GA berjalan", "seperti biasa sampai berhenti"),
                    ("Imbalannya", "awal lebih kuat, tetapi lebih lama")]))
     html('<div style="height:2.2rem"></div>')
-    tabs = st.tabs(["SA Temperature Lab", "Hybrid Flow", "About MICC"])
+    tabs = st.tabs(["SA Temperature Lab", "Hybrid Flow"])
     with tabs[0]:
         _sa_demo()
     with tabs[1]:
@@ -3639,14 +3656,8 @@ def page_meta():
              + flow(["Populasi awal", "SA pada tiap agen", "Populasi hasil SA", "Elitism", "Tournament", "Crossover", "Mutation", "Generasi baru"], ALG_COLOR["Hybrid_GA_SA"])
              + '<p>SA lebih dulu menggali di sekitar setiap agen awal, lalu GA menjelajah luas dari populasi yang sudah lebih baik. '
                'Karena SA dijalankan pada seluruh agen, jumlah evaluasi fitness (dan waktu) Hybrid lebih besar daripada GA atau SA saja.</p></div>')
-    with tabs[2]:
-        html('<div class="card"><div class="card-h"><h3>Skenario "Disaring dulu (MICC)"</h3></div>'
-             + flow(["Hitung skor MICC semua fitur", "Ambil fitur teratas", "Clustering untuk populasi awal yang beragam", "GA / SA / Hybrid memilih dari yang lolos"], PRIMARY)
-             + f'<p>Pada dataset berfitur ribuan, mencari dari semua fitur sangat berat. MICC menyaring dulu: WDBC 30 menjadi {MICC_KEEP["WDBC"]}, '
-               f'SPECTF 44 menjadi {MICC_KEEP["SPECTF"]}, Leukemia 5.147 menjadi {MICC_KEEP["Leukemia"]}. '
-               'Skenario pembandingnya, <b>Semua fitur langsung</b>, tidak memakai saringan ini.</p></div>')
 
-    section("Replay a Real Run", "Pilih eksperimen, lalu telusuri bit demi bit bagaimana solusi terbaik ditemukan.", num="D")
+    section("Replay a Real Run", "Pilih eksperimen, lalu telusuri bit demi bit bagaimana solusi terbaik ditemukan.", num="E")
     html('<div class="howto"><div><b>1</b><span>Pilih eksperimen di panel kiri</span></div>'
          '<div><b>2</b><span>Geser slider generasi atau iterasi</span></div>'
          '<div><b>3</b><span>Baca tab penjelasan di bawah slider</span></div></div>')
