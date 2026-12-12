@@ -3970,7 +3970,7 @@ def page_meta():
              + '<p>SA lebih dulu menggali di sekitar setiap agen awal, lalu GA menjelajah luas dari populasi yang sudah lebih baik. '
                'Karena SA dijalankan pada seluruh agen, jumlah evaluasi fitness (dan waktu) Hybrid lebih besar daripada GA atau SA saja.</p></div>')
 
-    section("Replay a Real Run", "Pilih eksperimen, lalu telusuri bit demi bit bagaimana solusi terbaik ditemukan.", num="E")
+    section("Watch the Bits Change", "Pilih eksperimen, lalu telusuri bit demi bit bagaimana solusi terbaik ditemukan.", num="E")
     html('<div class="howto"><div><b>1</b><span>Pilih eksperimen di panel kiri</span></div>'
          '<div><b>2</b><span>Geser slider generasi atau iterasi</span></div>'
          '<div><b>3</b><span>Baca tab penjelasan di bawah slider</span></div></div>')
@@ -4169,7 +4169,7 @@ def page_results():
             st.info("Log konvergensi belum tersedia untuk perbandingan ini.")
     with t2:
         d = g_ds.assign(Metode=g_ds["algorithm"].map(ALG_SHORT), Skenario=g_ds["scenario"].map(SCEN_NAME))
-        fig_tr = px.scatter(d, x="n_selected", y="f1_macro", color="Metode", symbol="Skenario",
+        fig_tr = px.scatter(d, x="n_selected", y="f1_macro", color="Metode", symbol="Skenario", render_mode="svg",
                             hover_data=["config_id", "k", "accuracy", "runtime_seconds"],
                             color_discrete_map={ALG_SHORT[a]: ALG_COLOR[a] for a in ALG_KEYS},
                             labels={"n_selected": "Jumlah fitur terpilih", "f1_macro": "F1-macro test"})
@@ -4204,7 +4204,7 @@ def page_results():
                     hovertemplate="%{y}: %{x:.1f}%<extra></extra>"))
                 fig_b.update_xaxes(title="Akurasi test (%)", range=[0, 118])
                 style_fig(fig_b, 120 + 52 * len(rows_b), f"Metaheuristic vs tanpa seleksi ({DS})",
-                          "Kalau batang metaheuristic mirip atau lebih tinggi dengan fitur jauh lebih sedikit, seleksi fitur berhasil.", legend=False)
+                          "Kalau bar metaheuristic mirip atau lebih tinggi dengan fitur jauh lebih sedikit, seleksi fitur berhasil.", legend=False)
                 plot(fig_b, key="res_base")
                 try:
                     _ab = [x for x in rows_b if x[0].startswith("KNN semua")]
@@ -4468,7 +4468,7 @@ def render_custom_compare():
          f'<tbody>{"".join(body)}<tr><td class="sub">Jumlah run</td>{runs_row}</tr></tbody></table></div>'
          f'</div>')
 
-    # ── Grafik batang per metrik ──
+    # ── Grafik bar per metrik ──
     nm_ = len(mets)
     ncol = min(3, nm_)
     nrow = math.ceil(nm_ / ncol)
@@ -4487,7 +4487,7 @@ def render_custom_compare():
                 hovertemplate=f"<b>{SLOT_NAMES[i]}</b><br>{lbl}: %{{y:.{max(dec, 2)}f}}<extra></extra>",
             ), row=r_ + 1, col=c_ + 1)
     fig.update_layout(barmode="group")
-    style_fig(fig, 300 * nrow + 80, "Perbandingan per metrik", "Batang = rata-rata, garis hitam = simpangan baku antar run")
+    style_fig(fig, 300 * nrow + 80, "Perbandingan per metrik", "Bar = rata-rata, garis hitam = simpangan baku antar run")
     fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.08, xanchor="left", x=0))
     plot(fig, key="cmp_bars")
 
@@ -4889,7 +4889,7 @@ def page_conclusion():
                    f'<div class="sn">Terbaik <b>{r["best"]}</b> ({r["bestv"]:.4f}) · terburuk {r["worst"]} ({r["worstv"]:.4f})</div></div>')
         blocks.append(f'<div class="card sens"><div class="card-h"><h3><span class="dotc" style="background:{ALG_COLOR[a]}"></span>{ALG_NAME[a]}</h3></div>{li}</div>')
     html('<div class="card" style="margin-bottom:.9rem"><div class="card-h"><h3>Which Parameter Moves the Result Most?</h3><span>selisih rata-rata fitness validasi antar nilai parameter</span></div>'
-         '<p class="small" style="margin:0">Batang lebih panjang berarti parameter itu lebih berpengaruh. Nilai dalam kurung adalah rata-rata fitness (makin kecil makin baik).'
+         '<p class="small" style="margin:0">Bar lebih panjang berarti parameter itu lebih berpengaruh. Nilai dalam kurung adalah rata-rata fitness (makin kecil makin baik).'
          + (" Paling berpengaruh: " + "; ".join(f"{ALG_SHORT[a]} → <b>{sens[a][0]['label']}</b>" for a in ALG_KEYS if sens.get(a)) + ".") + '</p></div>')
     html('<div class="sgrid">' + "".join(blocks) + '</div>')
 
@@ -4898,7 +4898,7 @@ def page_conclusion():
     tips = [
         ("Pilih lewat validation, bukan test", "Setelan terbaik dipilih dari fitness validasi. Test set hanya untuk laporan akhir, supaya hasilnya tidak terlalu optimistis."),
         ("Jangan satu setelan untuk semua dataset", f"Setelan terbaik tiap dataset berbeda (lihat kolom Setelan pada tabel di bawah). Dataset baru perlu dicoba beberapa kombinasi."),
-        ("Perhatikan parameter paling berpengaruh dulu", "Mulai dari parameter dengan batang terpanjang di atas. Parameter yang pengaruhnya kecil tidak perlu dituning habis-habisan."),
+        ("Perhatikan parameter paling berpengaruh dulu", "Mulai dari parameter dengan bar terpanjang di atas. Parameter yang pengaruhnya kecil tidak perlu dituning habis-habisan."),
         ("Ulangi dengan beberapa seed", f"Satu setelan yang sama bisa berbeda hasil antar seed (simpangan baku akurasi rata-rata {sd_seed:.1f} poin). Jangan menyimpulkan dari satu run."),
         ("Timbang biaya waktu", "Setelan dengan populasi, generasi, atau langkah lebih besar biasanya lebih lama. Cek apakah selisih hasilnya sepadan."),
     ]
