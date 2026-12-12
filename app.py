@@ -4466,9 +4466,7 @@ def render_custom_compare():
     html(f'<div class="card"><div class="card-h"><h3>Metric Comparison</h3><span>rata-rata ± simpangan baku antar run</span></div>'
          f'<div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>Metrik</th>{head}</tr></thead>'
          f'<tbody>{"".join(body)}<tr><td class="sub">Jumlah run</td>{runs_row}</tr></tbody></table></div>'
-         f'<div style="font-size:.76rem;color:{STEEL};margin-top:.6rem;font-weight:500">'
-         f'Sel berlatar biru muda = nilai terbaik pada metrik itu. <b>≈</b> = selisih tidak lebih besar dari sebaran antar run, '
-         f'jadi belum tentu perbedaan nyata.</div></div>')
+         f'</div>')
 
     # ── Grafik batang per metrik ──
     nm_ = len(mets)
