@@ -8,7 +8,7 @@ on:
 jobs:
   visit:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -22,27 +22,46 @@ jobs:
           APP_URL: https://metaheuristic-knn.streamlit.app/
         run: |
           cat > visit.py <<'PY'
-          import os, re, sys
+          import os, re, sys, time
           from playwright.sync_api import sync_playwright
 
           url = os.environ["APP_URL"]
+          WAKE = re.compile("get this app back up", re.I)
+
           with sync_playwright() as p:
               b = p.chromium.launch()
-              page = b.new_page()
+              page = b.new_page(viewport={"width": 1280, "height": 900})
               page.goto(url, wait_until="domcontentloaded", timeout=90000)
-              page.wait_for_timeout(8000)
-              btn = page.get_by_role("button", name=re.compile("get this app back up", re.I))
-              if btn.count() > 0:
-                  print("App tertidur, menekan tombol bangun...")
-                  btn.first.click()
-                  page.wait_for_timeout(60000)
-              try:
-                  page.wait_for_selector('[data-testid="stApp"]', timeout=90000)
-                  asleep = page.get_by_text(re.compile("get this app back up", re.I)).count()
-                  print("OK: app aktif" if asleep == 0 else "Masih tertidur")
-                  sys.exit(0 if asleep == 0 else 1)
-              except Exception as e:
-                  print("Gagal memuat app:", e)
-                  sys.exit(1)
+              ok = False
+              clicked = False
+              t0 = time.time()
+              while time.time() - t0 < 240:
+                  page.wait_for_timeout(5000)
+                  # 1) aplikasi tertidur -> tekan tombol bangun
+                  btn = page.get_by_role("button", name=WAKE)
+                  if btn.count() > 0 and not clicked:
+                      print("App tertidur, menekan tombol bangun...")
+                      btn.first.click()
+                      clicked = True
+                      continue
+                  # 2) aplikasi aktif: Streamlit Cloud menaruh app di dalam iframe
+                  for fr in page.frames:
+                      try:
+                          if fr.locator('[data-testid="stApp"]').count() > 0 and fr.locator('[data-testid="stSidebar"], [data-testid="stMain"]').count() > 0:
+                              ok = True
+                              break
+                      except Exception:
+                          pass
+                  if not ok and page.locator('[data-testid="stApp"]').count() > 0:
+                      ok = True
+                  if ok:
+                      break
+              if ok:
+                  print("OK: app aktif")
+                  sys.exit(0)
+              print("GAGAL. Isi halaman:")
+              print(page.inner_text("body")[:800])
+              page.screenshot(path="gagal.png")
+              sys.exit(1)
           PY
           python visit.py
