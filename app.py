@@ -2010,8 +2010,22 @@ def _sort_opts(col: str, vals: list) -> list:
     return sorted(vals)
 
 
+def cfg_name(cid) -> str:
+    """Parameter terbaca untuk satu config_id (menggantikan kode seperti GA-08-FIXED pada tampilan)."""
+    try:
+        row = PARAMS_BY_ID.loc[cid]
+    except Exception:
+        return str(cid)
+    if row["algorithm"] == "SA":
+        return (f"suhu awal {param_text('p_T0', row['p_T0'])}, pendinginan {param_text('p_cooling', row['p_cooling'])}, "
+                f"{param_text('p_iters', row['p_iters'])} langkah")
+    return (f"populasi {param_text('p_pop', row['p_pop'])}, {param_text('p_gens', row['p_gens'])} generasi, "
+            f"crossover {param_text('p_pc', row['p_pc'])}, mutasi {param_text('p_pm', row['p_pm'])}, "
+            f"{param_text('p_mode', row['p_mode']).lower()}")
+
+
 def combo_label(alg: str, cid: str, row) -> str:
-    parts = [str(cid)]
+    parts = []
     if alg != "SA":
         parts.append(f"populasi {param_text('p_pop', row['p_pop'])}, {param_text('p_gens', row['p_gens'])} generasi, "
                      f"crossover {param_text('p_pc', row['p_pc'])}, mutasi {param_text('p_pm', row['p_pm'])}, "
@@ -2231,7 +2245,7 @@ def experiment_picker(ns: str = "main", intro: bool = True):
 
 
 def ctx_chips() -> str:
-    return chips([(ALG_COLOR[ALG], f"{ALG_SHORT[ALG]} · {CFG}"), (TURQ, f"{DS} · {DATASET_INFO[DS]['samples']} sampel"),
+    return chips([(ALG_COLOR[ALG], f"{ALG_SHORT[ALG]} · {cfg_name(CFG)}"), (TURQ, f"{DS} · {DATASET_INFO[DS]['samples']} sampel"),
                   (PRIMARY, f"{SCEN_NAME[SCEN]} · k = {KVAL}")])
 
 
@@ -3689,7 +3703,7 @@ def _knn_real():
     cls_vals = sorted(np.unique(ytr).tolist())
     cls_col_map = {c: CLASS_COLORS[i % 5] for i, c in enumerate(cls_vals)}
     callout("info", f"Memakai fitur hasil eksperimen terbaik pada {DS}",
-            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> (kode <code>{CFG}</code>, k = {KVAL}). "
+            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> (<code>{cfg_name(CFG)}</code>, k = {KVAL}). "
             "Ingin melihat metode atau parameter lain? Ubah di Langkah 3 atau 4.")
 
     c1, c2, c3 = st.columns([1.3, 1.5, 1.0], gap="medium")
@@ -4052,7 +4066,7 @@ def _method_verdict_cards(ds: str):
         with col:
             html(f'<div class="vcard{" win" if a == w_fit else ""}" style="--c:{ALG_COLOR[a]}">'
                  f'<div class="vh"><span class="vdot"></span><b style="color:{ALG_TEXT[a]}">{ALG_SHORT[a]}</b>{crown}</div>'
-                 f'<div class="vchips"><span>{SCEN_BTN[r["scenario"]]}</span><span>{r["config_id"]}</span><span>k = {int(r["k"])}</span></div>'
+                 f'<div class="vchips"><span>{SCEN_BTN[r["scenario"]]}</span><span>{cfg_name(r["config_id"])}</span><span>k = {int(r["k"])}</span></div>'
                  f'<div class="vgrid">'
                  f'<div class="vt"><small>Akurasi test</small><b>{r["accuracy"] * 100:.1f}%</b></div>'
                  f'<div class="vt"><small>F1-macro</small><b>{r["f1_macro"]:.3f}</b></div>'
@@ -4162,7 +4176,7 @@ def page_results():
             if cv.empty:
                 continue
             prog = 100.0 * (cv["step"] - cv["step"].min()) / max(cv["step"].max() - cv["step"].min(), 1)
-            fig_cv.add_trace(go.Scatter(x=prog, y=cv["best"], mode="lines", name=f"{ALG_SHORT[a]} ({br['config_id']})",
+            fig_cv.add_trace(go.Scatter(x=prog, y=cv["best"], mode="lines", name=f"{ALG_SHORT[a]} ({cfg_name(br['config_id'])})",
                                         line=dict(color=ALG_COLOR[a], width=3.2, shape="spline", smoothing=0.5)))
         if len(fig_cv.data):
             fig_cv.update_xaxes(title="Progres pencarian (%)", ticksuffix="%")
@@ -4182,9 +4196,10 @@ def page_results():
         else:
             st.info("Log konvergensi belum tersedia untuk perbandingan ini.")
     with t2:
-        d = g_ds.assign(Metode=g_ds["algorithm"].map(ALG_SHORT), Skenario=g_ds["scenario"].map(SCEN_NAME))
+        d = g_ds.assign(Metode=g_ds["algorithm"].map(ALG_SHORT), Skenario=g_ds["scenario"].map(SCEN_NAME),
+                        Setelan=g_ds["config_id"].map(cfg_name))
         fig_tr = px.scatter(d, x="n_selected", y="f1_macro", color="Metode", symbol="Skenario", render_mode="svg",
-                            hover_data=["config_id", "k", "accuracy", "runtime_seconds"],
+                            hover_data=["Setelan", "k", "accuracy", "runtime_seconds"],
                             color_discrete_map={ALG_SHORT[a]: ALG_COLOR[a] for a in ALG_KEYS},
                             labels={"n_selected": "Jumlah fitur terpilih", "f1_macro": "F1-macro test"})
         fig_tr.update_traces(marker=dict(size=11, opacity=.8, line=dict(width=1.2, color=WHITE)))
@@ -4344,7 +4359,7 @@ def _cmp_resolve(ds, sc, al, cf, kk):
 
 
 def _cmp_title(r) -> str:
-    c = r["cfs"][0] if len(r["cfs"]) == 1 else f"rata-rata {len(r['cfs'])} kombinasi"
+    c = cfg_name(r["cfs"][0]) if len(r["cfs"]) == 1 else f"rata-rata {len(r['cfs'])} kombinasi"
     k = f"k={r['ks'][0]}" if len(r["ks"]) == 1 else "rata-rata semua k"
     return f"{ALG_SHORT[r['al']]} · {r['ds']} · {SCEN_BTN[r['sc']]} · {c} · {k}"
 
@@ -4422,7 +4437,7 @@ def render_custom_compare():
             else:
                 note = f"{len(res['runs'])} run"
                 if len(res["cfs"]) == 1:
-                    note = f"<b>{res['cfs'][0]}</b>, k={res['ks'][0]} · {note}<br>{combo_sentence(al, PARAMS_BY_ID.loc[res['cfs'][0]])}"
+                    note = f"k={res['ks'][0]} · {note}<br>{combo_sentence(al, PARAMS_BY_ID.loc[res['cfs'][0]])}"
                 else:
                     note = f"{len(res['cfs'])} kombinasi, k = {', '.join(map(str, res['ks']))} · {note}"
                 html(f'<div style="font-size:.74rem;color:{STEEL};font-weight:500;line-height:1.5;margin:.15rem 0 .9rem">{note}</div>')
@@ -4936,7 +4951,7 @@ def page_conclusion():
         a = r["algorithm"]
         rows.append(f'<tr><td><b>{d}</b><div class="sub">{DS_EMOJI_FREE_TAG[d]}</div></td>'
                     f'<td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{ALG_COLOR[a]};margin-right:.45rem"></span><b>{ALG_SHORT[a]}</b></td>'
-                    f'<td><span class="cfgchip">{r["config_id"]}</span> <span class="cfgchip">k = {int(r["k"])}</span><div class="sub">{SCEN_NAME[r["scenario"]]}</div></td>'
+                    f'<td><span class="cfgchip">{cfg_name(r["config_id"])}</span> <span class="cfgchip">k = {int(r["k"])}</span><div class="sub">{SCEN_NAME[r["scenario"]]}</div></td>'
                     f'<td><b>{r["fitness_validation"]:.4f}</b></td>'
                     f'<td><b>{r["accuracy"] * 100:.1f}%</b><div class="sub">semua fitur: {bt_}</div></td>'
                     f'<td><b>{r["f1_macro"]:.3f}</b><div class="sub">semua fitur: {bf_}</div></td>'
