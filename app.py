@@ -3155,9 +3155,9 @@ def page_home():
             rws = []
             if base is not None:
                 rws.append(
-                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#E6E1DA"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
-                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#E6E1DA"></u></i></div>'
-                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#E6E1DA"></u></i></div>'
+                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#C4BDB2"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
+                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#C4BDB2"></u></i></div>'
+                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#C4BDB2"></u></i></div>'
                     f'<div class="qs">—</div><div class="qs"><b>{n_orig:,}</b> dari {n_orig:,}<small>0% dibuang</small></div><div class="qs">—</div></div>')
             for _, r in sub.iterrows():
                 a = r["algorithm"]
