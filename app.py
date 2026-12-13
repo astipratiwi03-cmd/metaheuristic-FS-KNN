@@ -1375,6 +1375,8 @@ div[class*="st-key-route_"]:not([class*="route_btn"]){border-radius:var(--r-md);
 .qr.win{background:#F6F3EE}
 .qwin{background:transparent;color:var(--ink);padding:0;margin-left:.5rem;font-weight:600}
 .qv i{height:5px}
+.qr.base{background:transparent;color:var(--muted)}
+.qr.base .qm b,.qr.base .qv b,.qr.base .qs b{color:var(--muted)}
 .kc .kn{background:var(--color-lavender-mist);color:var(--ink)}
 .rt-n,.fl .n,.eyebrow{color:var(--ink)}
 .lock{background:var(--color-sand-wash)}
@@ -3153,9 +3155,9 @@ def page_home():
             rws = []
             if base is not None:
                 rws.append(
-                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#D6D0C7"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
-                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#CFC8BE"></u></i></div>'
-                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#CFC8BE"></u></i></div>'
+                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#E6E1DA"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
+                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#E6E1DA"></u></i></div>'
+                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#E6E1DA"></u></i></div>'
                     f'<div class="qs">—</div><div class="qs"><b>{n_orig:,}</b> dari {n_orig:,}<small>0% dibuang</small></div><div class="qs">—</div></div>')
             for _, r in sub.iterrows():
                 a = r["algorithm"]
