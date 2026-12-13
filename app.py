@@ -1371,6 +1371,10 @@ div[class*="st-key-route_"]:not([class*="route_btn"]){border-radius:var(--r-md);
 .fdot{box-shadow:none}
 .tag-on{background:var(--color-lavender-mist);color:var(--ink)}
 .cfgchip,.qh em{background:var(--color-lavender-mist);color:var(--ink)}
+.qh em{background:#F4F1EC;color:var(--body)}
+.qr.win{background:#F6F3EE}
+.qwin{background:transparent;color:var(--ink);padding:0;margin-left:.5rem;font-weight:600}
+.qv i{height:5px}
 .kc .kn{background:var(--color-lavender-mist);color:var(--ink)}
 .rt-n,.fl .n,.eyebrow{color:var(--ink)}
 .lock{background:var(--color-sand-wash)}
@@ -3149,15 +3153,15 @@ def page_home():
             rws = []
             if base is not None:
                 rws.append(
-                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#C7CCDA"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
-                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#C7CCDA"></u></i></div>'
-                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#C7CCDA"></u></i></div>'
+                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#D6D0C7"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
+                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#CFC8BE"></u></i></div>'
+                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#CFC8BE"></u></i></div>'
                     f'<div class="qs">—</div><div class="qs"><b>{n_orig:,}</b> dari {n_orig:,}<small>0% dibuang</small></div><div class="qs">—</div></div>')
             for _, r in sub.iterrows():
                 a = r["algorithm"]
                 win = abs(r["fitness_validation"] - win_fit) < 1e-12
                 tag = '<em class="qwin">★ terpilih</em>' if win else ""
-                c = ALG_COLOR[a]
+                c = "#030712" if win else "#B9B2A8"
                 rws.append(
                     f'<div class="qr{" win" if win else ""}"><div class="qm"><span class="qdot" style="background:{c}"></span><div><b>{ALG_SHORT[a]}</b>{tag}</div></div>'
                     f'<div class="qv"><b>{r["accuracy"] * 100:.1f}%</b><i><u style="width:{r["accuracy"] * 100:.0f}%;background:{c}"></u></i></div>'
@@ -3707,7 +3711,7 @@ def _knn_real():
     cls_vals = sorted(np.unique(ytr).tolist())
     cls_col_map = {c: CLASS_COLORS[i % 5] for i, c in enumerate(cls_vals)}
     callout("info", f"Memakai fitur hasil eksperimen terbaik pada {DS}",
-            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> (<code>{cfg_name(CFG)}</code>, k = {KVAL}). "
+            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> ({cfg_name(CFG)}, k = {KVAL}) pada seed {int(ROW['seed'])}. "
             "Ingin melihat metode atau parameter lain? Ubah di Langkah 3 atau 4.")
 
     c1, c2, c3 = st.columns([1.3, 1.5, 1.0], gap="medium")
@@ -4112,7 +4116,7 @@ def page_results():
         kpi_row([
             (BLUE, "chart", "Test accuracy", f"{acc * 100:.1f}%", base_txt),
             (TURQ, "target", "F1-macro", f"{f1_:.3f}", "Adil untuk kelas yang tidak seimbang"),
-            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% dari fitur asli"),
+            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% · fitness validasi {float(GM['fitness_validation']):.4f}"),
             (LAV, "clock", "Search time", f"{rt:.1f} s", f"Rata-rata {len(runs_match)} seed"),
         ])
 
@@ -4136,13 +4140,13 @@ def page_results():
             else:
                 html('<div class="card"><div class="card-h"><h3>Learning Curve</h3></div><p>Log langkah pencarian tidak tersedia untuk kombinasi ini.</p></div>')
         with c2:
-            n_sel_best = int(ROW["n_selected"])
+            n_sel_best = int(round(nsel))  # rata-rata 5 seed, sama dengan kartu Features used
             fig_d = go.Figure(go.Pie(values=[n_sel_best, max(n_orig - n_sel_best, 0)], labels=["Dipakai", "Dibuang"], hole=.66, sort=False,
                                      marker=dict(colors=[ALG_COLOR[ALG], "#E2E8F0"], line=dict(color=WHITE, width=3)),
                                      textinfo="none", hovertemplate="%{label}: %{value} fitur<extra></extra>"))
             fig_d.add_annotation(text=f"<b style='font-size:30px;color:{INK}'>{n_sel_best}</b><br><span style='font-size:12px;color:{STEEL}'>dari {n_orig:,} fitur</span>",
                                  showarrow=False, x=.5, y=.5)
-            style_fig(fig_d, 340, "Berapa fitur yang tersisa?", "Solusi terbaik pada seed yang ditampilkan.", legend=True)
+            style_fig(fig_d, 340, "Berapa fitur yang tersisa?", f"Rata-rata {len(runs_match)} seed untuk konfigurasi terpilih.", legend=True)
             plot(fig_d, key="res_donut")
 
         # Tabel fitur terpilih
