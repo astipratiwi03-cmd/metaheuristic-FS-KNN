@@ -1,0 +1,48 @@
+name: Keep Streamlit app awake
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # setiap 6 jam (waktu UTC)
+  workflow_dispatch: {}       # bisa dijalankan manual dari tab Actions
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Visit app and wake it if asleep
+        env:
+          APP_URL: https://metaheuristic-knn.streamlit.app/
+        run: |
+          cat > visit.py <<'PY'
+          import os, re, sys
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["APP_URL"]
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              page = b.new_page()
+              page.goto(url, wait_until="domcontentloaded", timeout=90000)
+              page.wait_for_timeout(8000)
+              btn = page.get_by_role("button", name=re.compile("get this app back up", re.I))
+              if btn.count() > 0:
+                  print("App tertidur, menekan tombol bangun...")
+                  btn.first.click()
+                  page.wait_for_timeout(60000)
+              try:
+                  page.wait_for_selector('[data-testid="stApp"]', timeout=90000)
+                  asleep = page.get_by_text(re.compile("get this app back up", re.I)).count()
+                  print("OK: app aktif" if asleep == 0 else "Masih tertidur")
+                  sys.exit(0 if asleep == 0 else 1)
+              except Exception as e:
+                  print("Gagal memuat app:", e)
+                  sys.exit(1)
+          PY
+          python visit.py
