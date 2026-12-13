@@ -839,6 +839,10 @@ div[class*="st-key-nextstep"] [data-testid="stHorizontalBlock"]{align-items:cent
 .fcell b{font-weight:500;color:var(--ink)}
 .fcell .fml{font-family:var(--mono);font-size:.88rem;background:#fff;border-radius:10px;padding:.5rem .7rem;margin:.4rem 0;color:var(--ink);border:1px solid #E5E7EB}
 .fcell p{margin:0;font-size:.88rem;color:var(--muted)}
+.fcell .fml{overflow-x:auto}
+.fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 .15rem}
+.fr>span{display:block;padding:0 .25rem;white-space:nowrap}
+.fr>span:first-child{border-bottom:1px solid currentColor}
 
 /* ── Key Takeaways ── */
 .khero{display:grid;grid-template-columns:1.6fr 1fr;gap:1.6rem;align-items:center;background:linear-gradient(135deg,#030712 0%,#6B7280 55%,#6B7280 100%);border-radius:28px;padding:2rem 2.2rem;margin-bottom:1.3rem;color:#fff;position:relative;overflow:hidden;box-shadow:0 18px 40px rgba(3,7,18,.26)}
@@ -2010,8 +2014,22 @@ def _sort_opts(col: str, vals: list) -> list:
     return sorted(vals)
 
 
+def cfg_name(cid) -> str:
+    """Parameter terbaca untuk satu config_id (menggantikan kode seperti GA-08-FIXED pada tampilan)."""
+    try:
+        row = PARAMS_BY_ID.loc[cid]
+    except Exception:
+        return str(cid)
+    if row["algorithm"] == "SA":
+        return (f"suhu awal {param_text('p_T0', row['p_T0'])}, pendinginan {param_text('p_cooling', row['p_cooling'])}, "
+                f"{param_text('p_iters', row['p_iters'])} langkah")
+    return (f"populasi {param_text('p_pop', row['p_pop'])}, {param_text('p_gens', row['p_gens'])} generasi, "
+            f"crossover {param_text('p_pc', row['p_pc'])}, mutasi {param_text('p_pm', row['p_pm'])}, "
+            f"{param_text('p_mode', row['p_mode']).lower()}")
+
+
 def combo_label(alg: str, cid: str, row) -> str:
-    parts = [str(cid)]
+    parts = []
     if alg != "SA":
         parts.append(f"populasi {param_text('p_pop', row['p_pop'])}, {param_text('p_gens', row['p_gens'])} generasi, "
                      f"crossover {param_text('p_pc', row['p_pc'])}, mutasi {param_text('p_pm', row['p_pm'])}, "
@@ -2231,7 +2249,7 @@ def experiment_picker(ns: str = "main", intro: bool = True):
 
 
 def ctx_chips() -> str:
-    return chips([(ALG_COLOR[ALG], f"{ALG_SHORT[ALG]} · {CFG}"), (TURQ, f"{DS} · {DATASET_INFO[DS]['samples']} sampel"),
+    return chips([(ALG_COLOR[ALG], f"{ALG_SHORT[ALG]} · {cfg_name(CFG)}"), (TURQ, f"{DS} · {DATASET_INFO[DS]['samples']} sampel"),
                   (PRIMARY, f"{SCEN_NAME[SCEN]} · k = {KVAL}")])
 
 
@@ -2954,6 +2972,18 @@ def _best_per_method() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _best_by_scenario() -> pd.DataFrame:
+    """Konfigurasi terbaik (fitness validasi terendah, rata-rata 5 seed) untuk tiap dataset, skenario, dan metode."""
+    rows = []
+    for d in DATASETS:
+        for s_ in GROUPS["scenario"].unique():
+            for a in ALG_KEYS:
+                g = GROUPS[(GROUPS["dataset"] == d) & (GROUPS["scenario"] == s_) & (GROUPS["algorithm"] == a)]
+                if not g.empty:
+                    rows.append(best_row(g))
+    return pd.DataFrame(rows)
+
+
 def _baseline_acc(ds: str, k: int) -> float | None:
     bl = load_baseline()
     if bl.empty or "algorithm" not in bl.columns:
@@ -2973,8 +3003,10 @@ def _baseline_metric(ds: str, k: int, col: str) -> float | None:
 def page_home():
     render_journey()
     n_ds = len(DATASETS)
+    # Reduksi fitur rata-rata dari solusi terpilih (konfigurasi terbaik, rata-rata 5 seed) tiap dataset.
     try:
-        red = float(SUMM["feature_reduction_pct"].mean())
+        _bt0 = _best_per_method()
+        red = float(_bt0.sort_values(CRIT).groupby("dataset", as_index=False).head(1)["feature_reduction_pct"].mean())
     except Exception:
         red = 60.0
     red = max(5.0, min(red, 99.0))
@@ -3019,7 +3051,7 @@ def page_home():
         _bl = [_baseline_acc(r["dataset"], int(r["k"])) for _, r in _w2.iterrows()]
         _bl = [b for b in _bl if b is not None]
         _gain = (float(_w2["accuracy"].mean()) - sum(_bl) / len(_bl)) * 100 if len(_bl) == len(_w2) else None
-        _rt = SUMM.groupby("algorithm")["runtime_seconds"].mean()
+        _rt = _bt2.groupby("algorithm")["runtime_seconds"].mean()
         _slow = (_rt["Hybrid_GA_SA"] / _rt["GA"]) if ("Hybrid_GA_SA" in _rt and "GA" in _rt and _rt["GA"] > 0) else None
         _t1 = (f'<div class="ans-t"><small>Metode terbaik</small><b>{ALG_SHORT[_top_alg]}</b>'
                f'<p>terpilih di {int(_cnt.iloc[0])} dari {len(_w2)} dataset ({_per}). Hasilnya bergantung pada dataset.</p></div>')
@@ -3675,7 +3707,7 @@ def _knn_real():
     cls_vals = sorted(np.unique(ytr).tolist())
     cls_col_map = {c: CLASS_COLORS[i % 5] for i, c in enumerate(cls_vals)}
     callout("info", f"Memakai fitur hasil eksperimen terbaik pada {DS}",
-            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> (kode <code>{CFG}</code>, k = {KVAL}). "
+            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> ({cfg_name(CFG)}, k = {KVAL}) pada seed {int(ROW['seed'])}. "
             "Ingin melihat metode atau parameter lain? Ubah di Langkah 3 atau 4.")
 
     c1, c2, c3 = st.columns([1.3, 1.5, 1.0], gap="medium")
@@ -3919,14 +3951,14 @@ def page_meta():
     html('<div class="fgd two">'
          '<div class="fgc" style="--c:#030712"><div class="fgh"><span class="fgn">R</span><b>Relevansi: Mutual Information (MI)</b></div>'
          '<p>Mengukur seberapa besar informasi fitur <i>f</i> tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas.</p>'
-         '<div class="fml">MI(f; y) = Σ<sub>x,c</sub> p(x, c) · log [ p(x, c) / ( p(x) · p(c) ) ]</div></div>'
-         '<div class="fgc" style="--c:#1F6F85"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |korelasi Pearson|</b></div>'
-         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, dengan ρ sebagai korelasi Pearson. Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
-         '<div class="fml">Red(f) = 1/(n − 1) · Σ<sub>g≠f</sub> | ρ(f, g) |</div></div></div>')
-    html('<div class="fml big">skor MICC(f) = 0,9 · MI(f; y) − 0,1 · Red(f)<span>relevansi diutamakan, redundansi menjadi penalti</span></div>')
+         '</div>'
+         '<div class="fgc" style="--c:#1F6F85"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |PCC|</b></div>'
+         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, memakai rata-rata nilai absolut korelasi Pearson (PCC). Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
+         '</div></div>')
+    html('<p class="small" style="margin:.4rem 0 .9rem">Skor MICC = 0,9 × relevansi − 0,1 × redundansi, sehingga relevansi diutamakan dan redundansi menjadi penalti. Rumus lengkapnya ada di halaman Methodology, tab Formulas.</p>')
     html('<div class="card"><div class="card-h"><h3>Urutan kerja MICC</h3><span>dihitung dari data inner-train saja</span></div><div class="stl">'
-         '<div><i>1</i><p><b>Relevansi.</b> Hitung MI(f; y) untuk setiap fitur terhadap kelas.</p></div>'
-         '<div><i>2</i><p><b>Redundansi.</b> Hitung Red(f), rata-rata |korelasi| setiap fitur terhadap fitur lainnya.</p></div>'
+         '<div><i>1</i><p><b>Relevansi.</b> Hitung MI untuk setiap fitur terhadap kelas.</p></div>'
+         '<div><i>2</i><p><b>Redundansi.</b> Hitung rata-rata |PCC| setiap fitur terhadap fitur lainnya.</p></div>'
          '<div><i>3</i><p><b>Skor.</b> Gabungkan menjadi skor MICC dengan bobot 0,9 dan 0,1.</p></div>'
          '<div><i>4</i><p><b>Seleksi.</b> Urutkan dari skor tertinggi dan ambil <i>d</i> fitur teratas (WDBC 20 dari 30, SPECTF 30 dari 44, Leukemia 500 dari 5.147).</p></div>'
          '<div><i>5</i><p><b>Pencarian.</b> GA, SA, atau Hybrid mencari subset terbaik hanya dari <i>d</i> fitur itu.</p></div>'
@@ -4038,7 +4070,7 @@ def _method_verdict_cards(ds: str):
         with col:
             html(f'<div class="vcard{" win" if a == w_fit else ""}" style="--c:{ALG_COLOR[a]}">'
                  f'<div class="vh"><span class="vdot"></span><b style="color:{ALG_TEXT[a]}">{ALG_SHORT[a]}</b>{crown}</div>'
-                 f'<div class="vchips"><span>{SCEN_BTN[r["scenario"]]}</span><span>{r["config_id"]}</span><span>k = {int(r["k"])}</span></div>'
+                 f'<div class="vchips"><span>{SCEN_BTN[r["scenario"]]}</span><span>{cfg_name(r["config_id"])}</span><span>k = {int(r["k"])}</span></div>'
                  f'<div class="vgrid">'
                  f'<div class="vt"><small>Akurasi test</small><b>{r["accuracy"] * 100:.1f}%</b></div>'
                  f'<div class="vt"><small>F1-macro</small><b>{r["f1_macro"]:.3f}</b></div>'
@@ -4080,7 +4112,7 @@ def page_results():
         kpi_row([
             (BLUE, "chart", "Test accuracy", f"{acc * 100:.1f}%", base_txt),
             (TURQ, "target", "F1-macro", f"{f1_:.3f}", "Adil untuk kelas yang tidak seimbang"),
-            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% dari fitur asli"),
+            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% · fitness validasi {float(GM['fitness_validation']):.4f}"),
             (LAV, "clock", "Search time", f"{rt:.1f} s", f"Rata-rata {len(runs_match)} seed"),
         ])
 
@@ -4104,13 +4136,13 @@ def page_results():
             else:
                 html('<div class="card"><div class="card-h"><h3>Learning Curve</h3></div><p>Log langkah pencarian tidak tersedia untuk kombinasi ini.</p></div>')
         with c2:
-            n_sel_best = int(ROW["n_selected"])
+            n_sel_best = int(round(nsel))  # rata-rata 5 seed, sama dengan kartu Features used
             fig_d = go.Figure(go.Pie(values=[n_sel_best, max(n_orig - n_sel_best, 0)], labels=["Dipakai", "Dibuang"], hole=.66, sort=False,
                                      marker=dict(colors=[ALG_COLOR[ALG], "#E2E8F0"], line=dict(color=WHITE, width=3)),
                                      textinfo="none", hovertemplate="%{label}: %{value} fitur<extra></extra>"))
             fig_d.add_annotation(text=f"<b style='font-size:30px;color:{INK}'>{n_sel_best}</b><br><span style='font-size:12px;color:{STEEL}'>dari {n_orig:,} fitur</span>",
                                  showarrow=False, x=.5, y=.5)
-            style_fig(fig_d, 340, "Berapa fitur yang tersisa?", "Solusi terbaik pada seed yang ditampilkan.", legend=True)
+            style_fig(fig_d, 340, "Berapa fitur yang tersisa?", f"Rata-rata {len(runs_match)} seed untuk konfigurasi terpilih.", legend=True)
             plot(fig_d, key="res_donut")
 
         # Tabel fitur terpilih
@@ -4148,7 +4180,7 @@ def page_results():
             if cv.empty:
                 continue
             prog = 100.0 * (cv["step"] - cv["step"].min()) / max(cv["step"].max() - cv["step"].min(), 1)
-            fig_cv.add_trace(go.Scatter(x=prog, y=cv["best"], mode="lines", name=f"{ALG_SHORT[a]} ({br['config_id']})",
+            fig_cv.add_trace(go.Scatter(x=prog, y=cv["best"], mode="lines", name=f"{ALG_SHORT[a]} ({cfg_name(br['config_id'])})",
                                         line=dict(color=ALG_COLOR[a], width=3.2, shape="spline", smoothing=0.5)))
         if len(fig_cv.data):
             fig_cv.update_xaxes(title="Progres pencarian (%)", ticksuffix="%")
@@ -4168,9 +4200,10 @@ def page_results():
         else:
             st.info("Log konvergensi belum tersedia untuk perbandingan ini.")
     with t2:
-        d = g_ds.assign(Metode=g_ds["algorithm"].map(ALG_SHORT), Skenario=g_ds["scenario"].map(SCEN_NAME))
+        d = g_ds.assign(Metode=g_ds["algorithm"].map(ALG_SHORT), Skenario=g_ds["scenario"].map(SCEN_NAME),
+                        Setelan=g_ds["config_id"].map(cfg_name))
         fig_tr = px.scatter(d, x="n_selected", y="f1_macro", color="Metode", symbol="Skenario", render_mode="svg",
-                            hover_data=["config_id", "k", "accuracy", "runtime_seconds"],
+                            hover_data=["Setelan", "k", "accuracy", "runtime_seconds"],
                             color_discrete_map={ALG_SHORT[a]: ALG_COLOR[a] for a in ALG_KEYS},
                             labels={"n_selected": "Jumlah fitur terpilih", "f1_macro": "F1-macro test"})
         fig_tr.update_traces(marker=dict(size=11, opacity=.8, line=dict(width=1.2, color=WHITE)))
@@ -4186,10 +4219,10 @@ def page_results():
     with t3:
         bl = load_baseline()
         if bl.empty or "algorithm" not in bl.columns:
-            st.info("File baseline_metrics.csv belum ada. Jalankan bagian 17.3 dan 17.4 pada notebook untuk membuatnya.")
+            st.info("File baseline_metrics.csv belum ada. Jalankan bagian 17.4 pada notebook untuk membuatnya.")
         else:
             rows_b = []
-            for nm, label in [("Baseline_AllFeatures", "KNN semua fitur (tanpa seleksi)"), ("Baseline_MICC_topd", "MICC top-d (tanpa pencarian)")]:
+            for nm, label in [("Baseline_AllFeatures", "KNN semua fitur (tanpa seleksi)")]:
                 x = bl[(bl["dataset"] == DS) & (bl["algorithm"] == nm)]
                 if not x.empty:
                     rows_b.append((label, float(x["accuracy"].mean()) * 100, float(x["n_features"].mean()) if "n_features" in x.columns else None, STEEL if nm == "Baseline_AllFeatures" else MUTE))
@@ -4330,7 +4363,7 @@ def _cmp_resolve(ds, sc, al, cf, kk):
 
 
 def _cmp_title(r) -> str:
-    c = r["cfs"][0] if len(r["cfs"]) == 1 else f"rata-rata {len(r['cfs'])} kombinasi"
+    c = cfg_name(r["cfs"][0]) if len(r["cfs"]) == 1 else f"rata-rata {len(r['cfs'])} kombinasi"
     k = f"k={r['ks'][0]}" if len(r["ks"]) == 1 else "rata-rata semua k"
     return f"{ALG_SHORT[r['al']]} · {r['ds']} · {SCEN_BTN[r['sc']]} · {c} · {k}"
 
@@ -4408,7 +4441,7 @@ def render_custom_compare():
             else:
                 note = f"{len(res['runs'])} run"
                 if len(res["cfs"]) == 1:
-                    note = f"<b>{res['cfs'][0]}</b>, k={res['ks'][0]} · {note}<br>{combo_sentence(al, PARAMS_BY_ID.loc[res['cfs'][0]])}"
+                    note = f"k={res['ks'][0]} · {note}<br>{combo_sentence(al, PARAMS_BY_ID.loc[res['cfs'][0]])}"
                 else:
                     note = f"{len(res['cfs'])} kombinasi, k = {', '.join(map(str, res['ks']))} · {note}"
                 html(f'<div style="font-size:.74rem;color:{STEEL};font-weight:500;line-height:1.5;margin:.15rem 0 .9rem">{note}</div>')
@@ -4518,29 +4551,31 @@ def render_custom_compare():
 
 
 def _scaling_inputs():
-    """Agregasi lintas dataset pada nilai k yang sama di semua dataset (agar adil)."""
+    """Agregasi lintas dataset dari konfigurasi terbaik (fitness validasi terendah, rata-rata 5 seed) tiap dataset, skenario, dan metode."""
     ds_list = [d for d in DATASET_ORDER if d in SUMM["dataset"].unique()]
     n_feat = {d: int(DATASET_INFO[d]["features"]) for d in ds_list}
-    ks_each = [set(SUMM.loc[SUMM["dataset"] == d, "k"].unique()) for d in ds_list]
-    common_k = sorted(set.intersection(*ks_each)) if ks_each else []
-    d = SUMM[SUMM["k"].isin(common_k)] if common_k else SUMM
-    spec = {"accuracy": ("accuracy", "mean"), "f1_macro": ("f1_macro", "mean"), "n_selected": ("n_selected", "mean"),
-            "feature_reduction_pct": ("feature_reduction_pct", "mean"), "runtime_seconds": ("runtime_seconds", "mean"),
-            "fitness_validation": ("fitness_validation", "mean"), "runs": ("accuracy", "size")}
-    if "n_evaluations" in d.columns and d["n_evaluations"].notna().any():
-        spec["n_evaluations"] = ("n_evaluations", "mean")
-    agg = d.groupby(["dataset", "scenario", "algorithm"], as_index=False).agg(**spec)
+    keys = ["dataset", "scenario", "algorithm", "config_id", "k"]
+    bs = _best_by_scenario()
+    bs = bs[bs["dataset"].isin(ds_list)].copy()
+    bs["k"] = bs["k"].astype(int)
+    if "n_evaluations" in SUMM.columns and SUMM["n_evaluations"].notna().any():
+        ev = SUMM.groupby(keys, as_index=False)["n_evaluations"].mean()
+        ev["k"] = ev["k"].astype(int)
+        bs = bs.merge(ev, on=keys, how="left")
+    agg = bs.copy()
+    agg["runs"] = agg["n_seeds"]
     agg["n_features"] = agg["dataset"].map(n_feat)
     base = rd(RESULTS / "baseline_metrics.csv")
     base_frames = {}
-    if not base.empty:
-        if common_k:
-            base = base[base["k"].isna() | base["k"].isin(common_k)]
-        for name in ["Baseline_AllFeatures", "Baseline_MICC_topd"]:
-            b = base[base["algorithm"] == name]
-            if not b.empty:
-                base_frames[name] = b.groupby("dataset")[["accuracy", "f1_macro"]].mean()
-    return ds_list, n_feat, common_k, agg, base_frames
+    if not base.empty and "algorithm" in base.columns:
+        b = base[base["algorithm"] == "Baseline_AllFeatures"].dropna(subset=["k"]).copy()
+        b["k"] = b["k"].astype(int)
+        b = b.groupby(["dataset", "k"], as_index=False)[["accuracy", "f1_macro"]].mean()
+        # Baseline pada k yang sama dengan tiap konfigurasi terbaik, lalu dirata-ratakan per skenario dan dataset.
+        m = bs[["dataset", "scenario", "k"]].merge(b, on=["dataset", "k"], how="left")
+        if not m.empty:
+            base_frames["Baseline_AllFeatures"] = m.groupby(["scenario", "dataset"])[["accuracy", "f1_macro"]].mean()
+    return ds_list, n_feat, [], agg, base_frames
 
 
 def _scaling_chart(agg, n_feat, metric, ytitle, title, subtitle, scale=1.0, log_y=False, base_frames=None, key=None):
@@ -4566,17 +4601,18 @@ def _scaling_chart(agg, n_feat, metric, ytitle, title, subtitle, scale=1.0, log_
                 customdata=sub["dataset"],
                 hovertemplate="<b>%{fullData.name}</b> · %{customdata}<br>" + ytitle + ": %{y:.3f}<extra></extra>",
             ), row=1, col=ci)
-        for bname, bcol, bdash, blabel in [("Baseline_AllFeatures", STEEL, "dash", "KNN semua fitur (baseline)"),
-                                           ("Baseline_MICC_topd", MUTE, "dot", "MICC top-d tanpa pencarian")]:
+        for bname, bcol, bdash, blabel in [("Baseline_AllFeatures", STEEL, "dash", "KNN semua fitur (baseline)")]:
             bf = (base_frames or {}).get(bname)
             if bf is None or metric not in bf.columns:
                 continue
-            if bname == "Baseline_MICC_topd" and sc != "MICC_CLUSTER":
-                continue
+            if isinstance(bf.index, pd.MultiIndex):
+                if sc not in bf.index.get_level_values(0):
+                    continue
+                bf = bf.xs(sc, level=0)
             bf = bf.reindex([by_n[n] for n in xs]).dropna()
             fig.add_trace(go.Scatter(
                 x=list(bf.index), y=bf[metric] * scale, mode="lines+markers", name=blabel,
-                legendgroup=bname, showlegend=(ci == 1 or bname == "Baseline_MICC_topd"),
+                legendgroup=bname, showlegend=(ci == 1),
                 line=dict(color=bcol, width=2, dash=bdash), marker=dict(size=7, color=bcol),
                 customdata=list(bf.index),
                 hovertemplate="<b>%{fullData.name}</b> · %{customdata}<br>" + ytitle + ": %{y:.3f}<extra></extra>",
@@ -4614,7 +4650,8 @@ def _scaling_story(agg, ds_sorted, base_frames):
     if bf is not None:
         for sc in scens:
             a = agg[agg["scenario"] == sc].groupby("dataset")["accuracy"].mean()
-            parts = [f"{d} {(a[d] - bf.loc[d, 'accuracy']) * 100:+.1f} poin" for d in ds_sorted if d in a.index and d in bf.index]
+            bf_s = bf.xs(sc, level=0) if (isinstance(bf.index, pd.MultiIndex) and sc in bf.index.get_level_values(0)) else bf
+            parts = [f"{d} {(a[d] - bf_s.loc[d, 'accuracy']) * 100:+.1f} poin" for d in ds_sorted if d in a.index and d in bf_s.index]
             if parts:
                 items.append(f"<b>Selisih akurasi terhadap KNN semua fitur ({SCEN_NAME[sc]})</b><br>{' · '.join(parts)}.")
     return "".join(f'<li style="margin-bottom:.6rem">{x}</li>' for x in items)
@@ -4626,9 +4663,8 @@ def render_dataset_scaling():
         st.info("Perbandingan dataset memerlukan minimal dua dataset pada hasil eksperimen.")
         return
     ds_sorted = sorted(ds_list, key=lambda d: n_feat[d])
-    k_txt = ", ".join(str(k) for k in common_k) if common_k else "semua k"
-    html(f'<div class="cs">Dibandingkan pada nilai k yang sama di semua dataset: <b>{k_txt}</b>. '
-         f'Setiap titik adalah rata-rata seluruh konfigurasi dan seed pada algoritma dan skenario tersebut. '
+    html(f'<div class="cs">Setiap titik adalah <b>konfigurasi terbaik</b> (fitness validasi terendah, rata-rata 5 seed) pada algoritma, skenario, dan dataset tersebut. '
+         f'Garis baseline memakai KNN semua fitur pada nilai k yang sama dengan konfigurasi terbaik itu. '
          f'Sumbu x memakai skala log karena jumlah fitur berbeda sangat jauh.</div>')
 
     _dcol = {"WDBC": "#030712", "SPECTF": "#1F6F85", "Leukemia": "#12A3A7"}
@@ -4661,7 +4697,7 @@ def render_dataset_scaling():
                            "F1-Macro memperhitungkan kelas minoritas", base_frames=base_frames, key="sc_f1")
         try:
             _q = agg.groupby("dataset")["accuracy"].mean()
-            meaning("Rata-rata akurasi test per dataset: " + ", ".join(f"{d} {_q[d] * 100:.1f}%" for d in ds_sorted if d in _q.index)
+            meaning("Rata-rata akurasi test konfigurasi terbaik per dataset: " + ", ".join(f"{d} {_q[d] * 100:.1f}%" for d in ds_sorted if d in _q.index)
                     + ". Garis yang sejajar dengan baseline berarti seleksi fitur tidak merugikan akurasi.")
         except Exception:
             pass
@@ -4675,7 +4711,7 @@ def render_dataset_scaling():
                            "Dihitung terhadap jumlah fitur asli sebelum MICC", key="sc_red")
         try:
             _q = agg.groupby("dataset")["feature_reduction_pct"].mean()
-            meaning("Rata-rata fitur yang dibuang: " + ", ".join(f"{d} {_q[d]:.0f}%" for d in ds_sorted if d in _q.index)
+            meaning("Rata-rata fitur yang dibuang pada konfigurasi terbaik: " + ", ".join(f"{d} {_q[d]:.0f}%" for d in ds_sorted if d in _q.index)
                     + ". Makin besar angkanya, makin ringkas model akhirnya.")
         except Exception:
             pass
@@ -4693,8 +4729,8 @@ def render_dataset_scaling():
         try:
             _q = agg.groupby("dataset")["runtime_seconds"].mean()
             _o = [d for d in ds_sorted if d in _q.index]
-            meaning("Rata-rata waktu per run: " + ", ".join(f"{d} {_q[d]:.1f} s" for d in _o)
-                    + f". Dataset terbesar sekitar {_q[_o[-1]] / max(_q[_o[0]], 1e-9):.0f}× lebih lama dari yang terkecil, karena tiap evaluasi KNN memproses lebih banyak fitur.")
+            meaning("Rata-rata waktu konfigurasi terbaik: " + ", ".join(f"{d} {_q[d]:.1f} s" for d in _o)
+                    + f". Dataset terbesar sekitar {_q[_o[-1]] / max(_q[_o[0]], 1e-9):.1f}× waktu dataset terkecil, karena tiap evaluasi KNN memproses lebih banyak fitur.")
         except Exception:
             pass
 
@@ -4708,7 +4744,7 @@ def render_dataset_scaling():
     show["Algoritma"] = show["algorithm"].map(ALG_SHORT)
     ren = {"n_features": "Fitur asli", "accuracy": "Akurasi", "f1_macro": "F1-Macro", "n_selected": "Fitur terpilih",
            "feature_reduction_pct": "Reduksi (%)", "runtime_seconds": "Waktu (s)", "fitness_validation": "Fitness val.",
-           "n_evaluations": "Evaluasi", "runs": "Run"}
+           "n_evaluations": "Evaluasi", "runs": "Seed"}
     cols = ["Dataset", "Fitur asli", "Skenario", "Algoritma"] + [v for k, v in ren.items() if k in show.columns and k != "n_features"]
     show = show.rename(columns=ren)
     show["_o"] = show["Dataset"].map({d: i for i, d in enumerate(ds_sorted)})
@@ -4771,8 +4807,9 @@ def page_conclusion():
     d_mean = float(np.mean(deltas)) if deltas else None
     wins = best_ds["algorithm"].value_counts()
     top_alg = wins.index[0]
-    fit_alg = _mean_by(SUMM, CRIT, "algorithm")
-    rt_alg = _mean_by(SUMM, "runtime_seconds", "algorithm")
+    # Semua angka di halaman ini dihitung dari konfigurasi terbaik (fitness validasi terendah, rata-rata 5 seed).
+    fit_alg = _mean_by(bt, CRIT, "algorithm")
+    rt_alg = _mean_by(bt, "runtime_seconds", "algorithm")
     n_d = len(best_ds)
 
     if d_mean is None:
@@ -4803,32 +4840,34 @@ def page_conclusion():
                         "Pada solusi terbaik tiap dataset, sebagian besar fitur ternyata tidak diperlukan. " + acc_txt, tone="dark"))
     fa = ", ".join(f"{ALG_SHORT[a]} {fit_alg[a]:.4f}" for a in ALG_KEYS if a in fit_alg.index)
     cards.append(_kcard(2, "Metode", ALG_SHORT[top_alg], "", "Best method overall",
-                        f"Paling sering terbaik berdasarkan fitness validasi ({int(wins.iloc[0])} dari {n_d} dataset). Rata-rata fitness seluruh run (makin kecil makin baik): {fa}."))
+                        f"Paling sering terbaik berdasarkan fitness validasi ({int(wins.iloc[0])} dari {n_d} dataset). Fitness konfigurasi terbaik, rata-rata ketiga dataset (makin kecil makin baik): {fa}."))
     if {"Hybrid_GA_SA", "GA", "SA"} <= set(rt_alg.index):
         r1 = rt_alg["Hybrid_GA_SA"] / max(rt_alg["GA"], 1e-9)
         r2 = rt_alg["Hybrid_GA_SA"] / max(rt_alg["SA"], 1e-9)
         gain_ga = fit_alg["GA"] - fit_alg["Hybrid_GA_SA"]
         gain_sa = fit_alg["SA"] - fit_alg["Hybrid_GA_SA"]
-        _pd = SUMM.groupby(["dataset", "algorithm"])[CRIT].mean().unstack()
+        _pd = bt.pivot(index="dataset", columns="algorithm", values=CRIT)
         _nh = int((_pd["Hybrid_GA_SA"] < _pd["GA"]).sum()) if {"Hybrid_GA_SA", "GA"} <= set(_pd.columns) else 0
         if gain_ga > 0.005 and gain_sa > 0.005:
-            worth = (f"dan fitness rata-ratanya lebih baik dari GA (selisih {gain_ga:.4f}) maupun SA (selisih {gain_sa:.4f}). "
+            worth = (f"dan fitness konfigurasi terbaiknya lebih baik dari GA (selisih {gain_ga:.4f}) maupun SA (selisih {gain_sa:.4f}). "
                      f"Dibanding GA, Hybrid unggul di {_nh} dari {len(_pd)} dataset, jadi keunggulannya bergantung dataset")
         elif gain_ga > 0 and gain_sa > 0:
-            worth = (f"dengan fitness rata-rata hanya sedikit lebih baik dari GA (selisih {gain_ga:.4f}) dan jauh lebih baik dari SA (selisih {gain_sa:.4f}), "
+            worth = (f"dengan fitness konfigurasi terbaik hanya sedikit lebih baik dari GA (selisih {gain_ga:.4f}) dan jauh lebih baik dari SA (selisih {gain_sa:.4f}), "
                      "jadi tambahan waktunya perlu ditimbang")
         else:
             worth = "tetapi hasilnya tidak selalu lebih baik, jadi tambahan waktu itu belum tentu sepadan"
         cards.append(_kcard(3, "Biaya", f"{r1:.1f}", "× lebih lama dari GA", "Hybrid costs more",
-                            f"Rata-rata waktu Hybrid {r1:.1f}× GA dan {r2:.1f}× SA, {worth}."))
-    sc = SUMM.groupby("scenario").agg(fit=(CRIT, "mean"), sel=("n_selected", "mean"), rt=("runtime_seconds", "mean"))
+                            f"Pada konfigurasi terbaik, waktu Hybrid {r1:.1f}× GA dan {r2:.1f}× SA, {worth}."))
+    _bs = _best_by_scenario()
+    sc = _bs.groupby("scenario").agg(fit=(CRIT, "mean"), sel=("n_selected", "mean"), rt=("runtime_seconds", "mean"))
     if {"direct", "MICC_CLUSTER"} <= set(sc.index):
         speed = sc.loc["direct", "rt"] / max(sc.loc["MICC_CLUSTER", "rt"], 1e-9)
         fd = sc.loc["direct", "fit"] - sc.loc["MICC_CLUSTER", "fit"]
         verdict = "lebih baik" if fd > 0.002 else ("hampir sama" if fd > -0.002 else "sedikit lebih buruk")
         cards.append(_kcard(4, "Skenario", f"{speed:.1f}", "× lebih cepat", "Filter first (MICC)",
-                            f"Menyaring fitur dengan MICC dulu membuat pencarian rata-rata {speed:.1f}× lebih cepat, dengan kualitas fitness {verdict} dibanding mencari dari semua fitur."))
-    md = SUMM[SUMM["algorithm"].isin(["GA", "Hybrid_GA_SA"]) & SUMM["p_mode"].notna()].groupby("p_mode")[CRIT].mean()
+                            f"Menyaring fitur dengan MICC dulu membuat pencarian {speed:.1f}× lebih cepat pada konfigurasi terbaik, dengan kualitas fitness {verdict} dibanding mencari dari semua fitur."))
+    _gm = GROUPS[GROUPS["algorithm"].isin(["GA", "Hybrid_GA_SA"]) & GROUPS["p_mode"].notna()]
+    md = _gm.sort_values(CRIT).groupby(["dataset", "scenario", "algorithm", "p_mode"], as_index=False).head(1).groupby("p_mode")[CRIT].mean()
     if {"fixed", "adaptive"} <= set(md.index):
         dd = md["fixed"] - md["adaptive"]
         if abs(dd) < 0.002:
@@ -4843,7 +4882,7 @@ def page_conclusion():
         cards.append(_kcard(5, "Parameter", big_, "selisih fitness", "Adaptive vs fixed", t_ + f" (fixed {md['fixed']:.4f}, adaptive {md['adaptive']:.4f})."))
     nf = {d: DATASET_INFO[d]["features"] for d in DATASETS}
     small, large = min(nf, key=nf.get), max(nf, key=nf.get)
-    rt_sc = SUMM.groupby(["dataset", "scenario"])["runtime_seconds"].mean()
+    rt_sc = _bs.groupby(["dataset", "scenario"])["runtime_seconds"].mean()
     if small != large and (small, "direct") in rt_sc.index and (large, "direct") in rt_sc.index:
         rd_ = rt_sc[(large, "direct")] / max(rt_sc[(small, "direct")], 1e-9)
         txt_ = (f"{large} punya {nf[large]:,} fitur versus {nf[small]:,} pada {small}. Saat mencari dari semua fitur, waktu pencarian "
@@ -4916,7 +4955,7 @@ def page_conclusion():
         a = r["algorithm"]
         rows.append(f'<tr><td><b>{d}</b><div class="sub">{DS_EMOJI_FREE_TAG[d]}</div></td>'
                     f'<td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{ALG_COLOR[a]};margin-right:.45rem"></span><b>{ALG_SHORT[a]}</b></td>'
-                    f'<td><span class="cfgchip">{r["config_id"]}</span> <span class="cfgchip">k = {int(r["k"])}</span><div class="sub">{SCEN_NAME[r["scenario"]]}</div></td>'
+                    f'<td><span class="cfgchip">{cfg_name(r["config_id"])}</span> <span class="cfgchip">k = {int(r["k"])}</span><div class="sub">{SCEN_NAME[r["scenario"]]}</div></td>'
                     f'<td><b>{r["fitness_validation"]:.4f}</b></td>'
                     f'<td><b>{r["accuracy"] * 100:.1f}%</b><div class="sub">semua fitur: {bt_}</div></td>'
                     f'<td><b>{r["f1_macro"]:.3f}</b><div class="sub">semua fitur: {bf_}</div></td>'
@@ -4933,13 +4972,13 @@ def page_conclusion():
         nuance = (f" Catatan: <b>{ALG_SHORT[top_alg]}</b> paling sering jadi yang terbaik per dataset ({int(wins.iloc[0])} dari {n_d}), "
                   "jadi selisih keduanya kecil dan bergantung dataset.")
     big_d = max(DATASETS, key=lambda d: DATASET_INFO[d]["features"])
-    sa_ = SUMM[SUMM["dataset"] == big_d].groupby("scenario")["accuracy"].mean()
+    sa_ = _bs[_bs["dataset"] == big_d].groupby("scenario")["accuracy"].mean()
     ev = ""
     if {"direct", "MICC_CLUSTER"} <= set(sa_.index):
-        ev = f" Pada {big_d}, akurasi test rata-rata naik dari {sa_['direct'] * 100:.1f}% (semua fitur langsung) menjadi {sa_['MICC_CLUSTER'] * 100:.1f}% (MICC + Clustering)."
+        ev = f" Pada {big_d}, akurasi test konfigurasi terbaik (rata-rata tiga metode) naik dari {sa_['direct'] * 100:.1f}% (semua fitur langsung) menjadi {sa_['MICC_CLUSTER'] * 100:.1f}% (MICC + Clustering)."
     recs = [
-        ("Butuh cepat", f"Pakai <b>{ALG_SHORT[fast_alg]}</b>, rata-rata waktunya paling singkat ({rt_alg.min():.1f} detik). Saring dulu dengan MICC kalau fiturnya ribuan."),
-        ("Butuh hasil terbaik", f"Pilih <b>{ALG_SHORT[low_alg]}</b> (rata-rata fitness terendah, {fit_alg.min():.4f}), lalu cek kombinasi parameter terbaik di halaman Results.{nuance}"),
+        ("Butuh cepat", f"Pakai <b>{ALG_SHORT[fast_alg]}</b>, waktu konfigurasi terbaiknya paling singkat ({rt_alg.min():.1f} detik). Saring dulu dengan MICC kalau fiturnya ribuan."),
+        ("Butuh hasil terbaik", f"Pilih <b>{ALG_SHORT[low_alg]}</b> (fitness konfigurasi terbaik terendah, {fit_alg.min():.4f}), lalu cek kombinasi parameter terbaik di halaman Results.{nuance}"),
         ("Fitur sangat banyak", f"Jangan langsung mencari dari semua fitur. Kombinasikan filter MICC dengan metaheuristic supaya ruang pencarian mengecil lebih dulu.{ev}"),
     ]
     html('<div class="kgrid">' + "".join(f'<div class="kc light rec"><h4>{t}</h4><p>{d}</p></div>' for t, d in recs) + '</div>')
@@ -5241,11 +5280,11 @@ def page_method():
                  '<li><b>Pemilihan terbaik</b> berdasarkan fitness validasi terendah, bukan skor test.</li>'
                  '<li><b>Nilai k KNN</b> dikalibrasi di validation (halaman KNN, bagian C), lalu beberapa nilai k diuji.</li></ul></div>')
         with b:
-            html('<div class="card" style="height:100%"><div class="card-h"><h3>Two Scenarios, Two Baselines</h3></div><ul class="plist">'
+            html('<div class="card" style="height:100%"><div class="card-h"><h3>Two Scenarios, One Baseline</h3></div><ul class="plist">'
                  '<li><b>All features (Direct):</b> metode mencari di seluruh fitur, populasi awal acak.</li>'
                  '<li><b>MICC + Clustering:</b> fitur disaring dulu dengan MICC, populasi awal dari perwakilan cluster.</li>'
-                 '<li><b>Baseline 1:</b> KNN dengan semua fitur.</li>'
-                 f'<li><b>Baseline 2:</b> KNN dengan MICC top-d tanpa pencarian. Kombinasi parameter: GA {n_cfg["GA"]}, SA {n_cfg["SA"]}, Hybrid {n_cfg["Hybrid_GA_SA"]}.</li></ul></div>')
+                 '<li><b>Baseline:</b> KNN dengan semua fitur.</li>'
+                 f'<li><b>Kombinasi parameter:</b> GA {n_cfg["GA"]}, SA {n_cfg["SA"]}, Hybrid {n_cfg["Hybrid_GA_SA"]}.</li></ul></div>')
 
     ga_steps = [
         ((1, "Initialize Population"), "N kromosom, tiap kromosom d bit (1 = fitur dipakai). Di skenario Direct bit diisi acak. Di MICC + Clustering populasi awal berasal dari perwakilan cluster supaya tersebar lebih merata."),
@@ -5339,9 +5378,12 @@ def page_method():
                 '<p class="small" style="margin-top:.6rem">GA dan SA diuji dengan grid penuh. Hybrid memakai desain sebagian (fractional) karena kombinasi penuhnya terlalu banyak, itulah sebabnya pilihan parameter Hybrid lebih sedikit.</p></div>'))
 
     with t5:
+        _frac = lambda n, d: f'<span class="fr"><span>{n}</span><span>{d}</span></span>'
         forms = [
             ("Fitness", f"fitness = {ALPHA} × error_KNN + {BETA} × (fitur_terpilih / fitur_total)", "Makin kecil makin baik. Mask kosong diperbaiki dengan satu bit acak."),
-            ("Skor MICC", "skor = 0,9 × MI(fitur, kelas) − 0,1 × rata-rata |PCC| dengan fitur lain", "Relevan dengan kelas, tidak redundan."),
+            ("Mutual Information (MI)", "MI(X, Y) = Σ<sub>x</sub> Σ<sub>y</sub> P(x, y) · log " + _frac("P(x, y)", "P(x) · P(y)"), "P(x, y) adalah probabilitas bersama X dan Y, sedangkan P(x) dan P(y) adalah probabilitas marginalnya. Makin besar MI, makin informatif fitur terhadap kelas."),
+            ("Korelasi Pearson (PCC)", "r<sub>ij</sub> = " + _frac("Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)(x<sub>kj</sub> − x̄<sub>j</sub>)", "√( Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)² · Σ<sub>k=1</sub><sup>n</sup> (x<sub>kj</sub> − x̄<sub>j</sub>)² )"), "Nilainya antara −1 dan 1. Nilai absolut yang dekat 1 berarti dua fitur sangat berkaitan secara linear."),
+            ("Skor MICC", "MICC<sub>j</sub> = 0.90 · MI<sub>j</sub> − 0.10 · " + _frac("Σ<sub>i≠j</sub> |r<sub>ij</sub>|", "d − 1"), "MI<sub>j</sub> adalah relevansi fitur ke-j terhadap kelas. Suku kedua adalah rata-rata |PCC| fitur ke-j terhadap fitur lain (penalti redundansi), dengan d jumlah fitur. Dihitung dari data inner-train saja."),
             ("Similarity cluster", "S = 0,7 / (Hamming + ε) + 0,3 / (|Δ akurasi| + ε)", "Dipakai menempatkan kandidat ke cluster terdekat."),
             ("Penerimaan SA", "P = 1 jika Δ ≤ 0, selain itu P = exp(−10⁴·Δ / T)", "Δ = fitness neighbor − fitness saat ini."),
             ("Pendinginan", "T ← T × cooling, berhenti bila T ≤ 0,01", "Pendinginan geometrik."),
