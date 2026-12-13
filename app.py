@@ -839,6 +839,10 @@ div[class*="st-key-nextstep"] [data-testid="stHorizontalBlock"]{align-items:cent
 .fcell b{font-weight:500;color:var(--ink)}
 .fcell .fml{font-family:var(--mono);font-size:.88rem;background:#fff;border-radius:10px;padding:.5rem .7rem;margin:.4rem 0;color:var(--ink);border:1px solid #E5E7EB}
 .fcell p{margin:0;font-size:.88rem;color:var(--muted)}
+.fcell .fml{overflow-x:auto}
+.fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 .15rem}
+.fr>span{display:block;padding:0 .25rem;white-space:nowrap}
+.fr>span:first-child{border-bottom:1px solid currentColor}
 
 /* ── Key Takeaways ── */
 .khero{display:grid;grid-template-columns:1.6fr 1fr;gap:1.6rem;align-items:center;background:linear-gradient(135deg,#030712 0%,#6B7280 55%,#6B7280 100%);border-radius:28px;padding:2rem 2.2rem;margin-bottom:1.3rem;color:#fff;position:relative;overflow:hidden;box-shadow:0 18px 40px rgba(3,7,18,.26)}
@@ -3947,14 +3951,14 @@ def page_meta():
     html('<div class="fgd two">'
          '<div class="fgc" style="--c:#030712"><div class="fgh"><span class="fgn">R</span><b>Relevansi: Mutual Information (MI)</b></div>'
          '<p>Mengukur seberapa besar informasi fitur <i>f</i> tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas.</p>'
-         '<div class="fml">MI(f; y) = Σ<sub>x,c</sub> p(x, c) · log [ p(x, c) / ( p(x) · p(c) ) ]</div></div>'
-         '<div class="fgc" style="--c:#1F6F85"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |korelasi Pearson|</b></div>'
-         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, dengan ρ sebagai korelasi Pearson. Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
-         '<div class="fml">Red(f) = 1/(n − 1) · Σ<sub>g≠f</sub> | ρ(f, g) |</div></div></div>')
-    html('<div class="fml big">skor MICC(f) = 0,9 · MI(f; y) − 0,1 · Red(f)<span>relevansi diutamakan, redundansi menjadi penalti</span></div>')
+         '</div>'
+         '<div class="fgc" style="--c:#1F6F85"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |PCC|</b></div>'
+         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, memakai rata-rata nilai absolut korelasi Pearson (PCC). Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
+         '</div></div>')
+    html('<p class="small" style="margin:.4rem 0 .9rem">Skor MICC = 0,9 × relevansi − 0,1 × redundansi, sehingga relevansi diutamakan dan redundansi menjadi penalti. Rumus lengkapnya ada di halaman Methodology, tab Formulas.</p>')
     html('<div class="card"><div class="card-h"><h3>Urutan kerja MICC</h3><span>dihitung dari data inner-train saja</span></div><div class="stl">'
-         '<div><i>1</i><p><b>Relevansi.</b> Hitung MI(f; y) untuk setiap fitur terhadap kelas.</p></div>'
-         '<div><i>2</i><p><b>Redundansi.</b> Hitung Red(f), rata-rata |korelasi| setiap fitur terhadap fitur lainnya.</p></div>'
+         '<div><i>1</i><p><b>Relevansi.</b> Hitung MI untuk setiap fitur terhadap kelas.</p></div>'
+         '<div><i>2</i><p><b>Redundansi.</b> Hitung rata-rata |PCC| setiap fitur terhadap fitur lainnya.</p></div>'
          '<div><i>3</i><p><b>Skor.</b> Gabungkan menjadi skor MICC dengan bobot 0,9 dan 0,1.</p></div>'
          '<div><i>4</i><p><b>Seleksi.</b> Urutkan dari skor tertinggi dan ambil <i>d</i> fitur teratas (WDBC 20 dari 30, SPECTF 30 dari 44, Leukemia 500 dari 5.147).</p></div>'
          '<div><i>5</i><p><b>Pencarian.</b> GA, SA, atau Hybrid mencari subset terbaik hanya dari <i>d</i> fitur itu.</p></div>'
@@ -5374,9 +5378,12 @@ def page_method():
                 '<p class="small" style="margin-top:.6rem">GA dan SA diuji dengan grid penuh. Hybrid memakai desain sebagian (fractional) karena kombinasi penuhnya terlalu banyak, itulah sebabnya pilihan parameter Hybrid lebih sedikit.</p></div>'))
 
     with t5:
+        _frac = lambda n, d: f'<span class="fr"><span>{n}</span><span>{d}</span></span>'
         forms = [
             ("Fitness", f"fitness = {ALPHA} × error_KNN + {BETA} × (fitur_terpilih / fitur_total)", "Makin kecil makin baik. Mask kosong diperbaiki dengan satu bit acak."),
-            ("Skor MICC", "skor = 0,9 × MI(fitur, kelas) − 0,1 × rata-rata |PCC| dengan fitur lain", "Relevan dengan kelas, tidak redundan."),
+            ("Mutual Information (MI)", "MI(X, Y) = Σ<sub>x</sub> Σ<sub>y</sub> P(x, y) · log " + _frac("P(x, y)", "P(x) · P(y)"), "P(x, y) adalah probabilitas bersama X dan Y, sedangkan P(x) dan P(y) adalah probabilitas marginalnya. Makin besar MI, makin informatif fitur terhadap kelas."),
+            ("Korelasi Pearson (PCC)", "r<sub>ij</sub> = " + _frac("Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)(x<sub>kj</sub> − x̄<sub>j</sub>)", "√( Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)² · Σ<sub>k=1</sub><sup>n</sup> (x<sub>kj</sub> − x̄<sub>j</sub>)² )"), "Nilainya antara −1 dan 1. Nilai absolut yang dekat 1 berarti dua fitur sangat berkaitan secara linear."),
+            ("Skor MICC", "MICC<sub>j</sub> = 0.90 · MI<sub>j</sub> − 0.10 · " + _frac("Σ<sub>i≠j</sub> |r<sub>ij</sub>|", "d − 1"), "MI<sub>j</sub> adalah relevansi fitur ke-j terhadap kelas. Suku kedua adalah rata-rata |PCC| fitur ke-j terhadap fitur lain (penalti redundansi), dengan d jumlah fitur. Dihitung dari data inner-train saja."),
             ("Similarity cluster", "S = 0,7 / (Hamming + ε) + 0,3 / (|Δ akurasi| + ε)", "Dipakai menempatkan kandidat ke cluster terdekat."),
             ("Penerimaan SA", "P = 1 jika Δ ≤ 0, selain itu P = exp(−10⁴·Δ / T)", "Δ = fitness neighbor − fitness saat ini."),
             ("Pendinginan", "T ← T × cooling, berhenti bila T ≤ 0,01", "Pendinginan geometrik."),
