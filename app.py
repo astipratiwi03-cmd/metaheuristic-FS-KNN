@@ -5344,7 +5344,41 @@ def _algo_tab(algo: str, title: str, ref: str, diagram: str, steps: list, rows: 
     callout("info", "Kriteria berhenti", {"GA": ga_stop, "SA": sa_stop}.get(algo, hy_stop))
 
 
+_MT_CSS = """<style>
+[data-testid="stMain"]:has(.mtk) .page-h{padding:1rem 1.5rem!important;margin:0 0 .7rem!important}
+[data-testid="stMain"]:has(.mtk) .page-h .eyebrow{font-size:.78rem!important;padding:.3rem .7rem!important;margin-bottom:.4rem!important}
+[data-testid="stMain"]:has(.mtk) .page-h h1{font-size:1.9rem!important;margin:0 0 .3rem!important;line-height:1.1!important}
+[data-testid="stMain"]:has(.mtk) .page-h .lead{font-size:.88rem!important;line-height:1.45!important}
+[data-testid="stMain"]:has(.mtk) .card{padding:.9rem 1.1rem!important;margin-bottom:.6rem!important}
+[data-testid="stMain"]:has(.mtk) .card-h{margin-bottom:.4rem!important}
+[data-testid="stMain"]:has(.mtk) .card-h h3{font-size:1.02rem!important}
+[data-testid="stMain"]:has(.mtk) .card-h>span{font-size:.78rem!important}
+[data-testid="stMain"]:has(.mtk) .card p,[data-testid="stMain"]:has(.mtk) .card li,[data-testid="stMain"]:has(.mtk) .small{font-size:.84rem!important;line-height:1.5!important}
+[data-testid="stMain"]:has(.mtk) .plist{line-height:1.5!important}
+[data-testid="stMain"]:has(.mtk) .plist li{font-size:.84rem!important;margin-bottom:.2rem!important}
+[data-testid="stMain"]:has(.mtk) .refline{margin:0 0 .5rem!important;font-size:.82rem!important}
+[data-testid="stMain"]:has(.mtk) .refline b{font-size:.95rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep{padding:.35rem .2rem!important;gap:.6rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep .mn{flex-basis:1.4rem!important;height:1.4rem!important;font-size:.74rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep b{font-size:.9rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep p{font-size:.8rem!important;line-height:1.42!important;margin:.05rem 0 0!important}
+[data-testid="stMain"]:has(.mtk) .callout{padding:.6rem .9rem!important;margin:.3rem 0 .6rem!important}
+[data-testid="stMain"]:has(.mtk) .callout span.tx{font-size:.82rem!important;line-height:1.5!important}
+[data-testid="stMain"]:has(.mtk) .callout>div:last-child>b:first-child{font-size:.9rem!important}
+[data-testid="stMain"]:has(.mtk) .ftbl th{padding:.4rem .6rem!important;font-size:.76rem!important}
+[data-testid="stMain"]:has(.mtk) .ftbl td{padding:.4rem .6rem!important;font-size:.8rem!important;line-height:1.35!important}
+[data-testid="stMain"]:has(.mtk) .fcell{padding:.6rem .8rem!important}.fcell b{font-size:.84rem!important}
+[data-testid="stMain"]:has(.mtk) .fcell p{font-size:.8rem!important;line-height:1.4!important}
+[data-testid="stMain"]:has(.mtk) .fml{font-size:.8rem!important;white-space:normal!important;overflow-wrap:anywhere}
+[data-testid="stMain"]:has(.mtk) .fgrid{gap:.6rem!important}
+[data-testid="stMain"]:has(.mtk) .sec-h{margin:.8rem 0 .4rem!important}
+[data-testid="stMain"]:has(.mtk) .sec-h h2{font-size:1.15rem!important}
+[data-testid="stMain"]:has(.mtk) .sec-h p{font-size:.85rem!important}
+</style><div class="mtk" style="display:none"></div>"""
+
+
 def page_method():
+    html(_MT_CSS)
     page_header("Methodology",
                 "Rancangan eksperimen dan cara kerja tiga metode seleksi fitur. Setiap metode punya diagram alir yang disusun dari jurnal referensi, lalu disesuaikan dengan implementasi penelitian ini.")
     t0, t1, t2, t3, t4, t5 = st.tabs(["Overview", "Genetic Algorithm", "Simulated Annealing", "Hybrid GA–SA", "Parameters", "Formulas"])
