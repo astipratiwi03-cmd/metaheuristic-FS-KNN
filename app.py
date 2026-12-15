@@ -2407,6 +2407,37 @@ def render_big_crossover(p1: str, p2: str, c1: str, c2: str, swap_pts: list[int]
     )
 
 
+def _flip_nav(skey: str, fpts: list, total: int, default: int, width: int = 12) -> int:
+    """Slider jendela bit + peta posisi bit yang dibalik + tombol loncat antar bit dibalik."""
+    m_max = max(0, total - width)
+    if m_max <= 0:
+        return 0
+    if skey not in st.session_state:
+        st.session_state[skey] = int(default)
+    cur = int(st.session_state[skey])
+    fl = sorted(set(int(x) for x in fpts))
+    if fl:
+        marks = "".join(
+            f'<i style="position:absolute;left:{f / max(1, total) * 100:.2f}%;top:0;width:max(3px,{100 / max(1, total):.2f}%);'
+            f'height:100%;background:#E11D48;border-radius:1px" title="bit #{f}"></i>' for f in fl)
+        win = (f'<i style="position:absolute;left:{cur / max(1, total) * 100:.2f}%;top:-3px;width:{width / max(1, total) * 100:.2f}%;'
+               f'height:calc(100% + 6px);border:2px solid {INK};border-radius:3px;box-sizing:border-box"></i>')
+        html(
+            f'<div style="margin:.2rem 0 .5rem"><div style="font-size:.78rem;color:{STEEL};margin-bottom:.25rem">'
+            f'Peta {total} bit · <b style="color:#E11D48">garis merah</b> = bit yang dibalik · kotak hitam = jendela yang sedang dilihat</div>'
+            f'<div style="position:relative;height:14px;background:#E5E7EB;border-radius:3px">{marks}{win}</div>'
+            f'<div style="font-size:.78rem;margin-top:.3rem">Bit dibalik: <b>' + ", ".join(f"#{f}" for f in fl) + '</b></div></div>'
+        )
+        prev_t = [f for f in fl if f < cur]
+        next_t = [f for f in fl if f > cur + width - 1]
+        b1, b2, _sp = st.columns([1, 1, 3])
+        b1.button("← Bit dibalik sebelumnya", disabled=not prev_t, key=f"{skey}_pv",
+                  on_click=_set_state, args=(skey, max(0, min(prev_t[-1] - 5, m_max)) if prev_t else cur))
+        b2.button("Bit dibalik berikutnya →", disabled=not next_t, key=f"{skey}_nx",
+                  on_click=_set_state, args=(skey, max(0, min(next_t[0] - 5, m_max)) if next_t else cur))
+    return int(st.slider("Geser jendela bit", 0, m_max, key=skey))
+
+
 def render_big_mutation(before: str, after: str, flip_pts: list[int], names: list[str], start: int, width: int = 20, lbl_a="Sebelum", lbl_b="Sesudah", pm: float = 0.0, rkey: str = ""):
     fl = set(int(x) for x in flip_pts)
     end = min(len(before), start + width)
@@ -2707,9 +2738,10 @@ def _render_ga_hybrid_stage():
             for _, mr in mg_pair.iterrows():
                 fpts = [int(x) for x in load_json_list(mr.get("mutation_positions"))]
                 bef_m, aft_m = str(mr["chromosome_before"]), str(mr["chromosome_after"])
-                st_m = max(0, min(fpts[0] - 5, max(0, len(bef_m) - 12))) if fpts else win_start
+                st_auto = max(0, min(fpts[0] - 5, max(0, len(bef_m) - 12))) if fpts else win_start
                 child_tag = str(mr["offspring_id"]).split("_")[-1]
                 st.markdown(f"**Anak {child_tag}** (`{mr['offspring_id']}`) · `{len(fpts)} bit dibalik`")
+                st_m = _flip_nav(f"mwin_{RDIR.name}_{mr['offspring_id']}", fpts, len(bef_m), st_auto)
                 render_big_mutation(bef_m, aft_m, fpts, NAMES, st_m, width=12, lbl_a="Sebelum mutasi", lbl_b="Sesudah mutasi", pm=pm_now, rkey=f"{mr['offspring_id']}|mut")
 
 
@@ -2750,7 +2782,9 @@ def _render_sa_stage(sa: pd.DataFrame, prefix: str):
     st_col = OK_C if delta <= 0 else (WARN_C if acc else BAD_C)
 
     # Big 1-Bit Flip Visualizer FIRST
-    w_start = max(0, min(bit_i - 9, max(0, len(bef) - 12)))
+    w_auto = max(0, min(bit_i - 9, max(0, len(bef) - 12)))
+    w_max = max(0, len(bef) - 12)
+    w_start = st.slider("Geser jendela bit", 0, w_max, int(w_auto), key=f"sawin_{prefix}_{it}") if w_max > 0 else 0
     render_big_mutation(bef, neb, [bit_i], NAMES, w_start, width=12, lbl_a="Solusi saat ini", lbl_b="Tetangga", pm=1.0 / max(1, len(bef)), rkey=f"{prefix}|{it}|sa")
 
     # Metropolis & Temperature Decision Card
