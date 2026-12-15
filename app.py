@@ -2538,7 +2538,7 @@ def _sa_table(sa: pd.DataFrame, it: int):
                      res, f"{float(r.best_fitness_so_far):.4f}"])
     n_acc = sum(1 for r in sa.itertuples(index=False) if str(r.accepted).lower() == "true")
     html(f'<div class="card"><div class="card-h"><h3>Ringkasan semua iterasi</h3><span>baris menyala = iterasi dilihat · {n_acc} dari {len(sa)} diterima</span></div>'
-         + _tbl(["Iter", "Suhu T", "Bit", "Δ fitness", "Peluang P", "Angka acak r", "Hasil", "Terbaik"], rows, cur)
+         + _tbl(["Iter", "Suhu T", "Bit dibalik", "Δ fitness", "Peluang P", "Angka acak r", "Hasil", "Terbaik"], rows, cur)
          + '<p class="rtn">Δ negatif = tetangga lebih baik, langsung diterima. Kalau lebih buruk, diterima hanya bila r &lt; P (peluang Metropolis).</p></div>')
 
 
