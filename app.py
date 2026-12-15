@@ -3866,7 +3866,8 @@ def _try_yourself():
     if split is None or "WDBC" not in DATASETS:
         st.info("Mini game ini memakai data WDBC hasil preprocessing, yang belum tersedia di folder results.")
         return
-    from sklearn.model_selection import cross_val_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
     Xtr, _, ytr, _ = split
     eff = feature_effect("WDBC")
     pool = eff.sort_values("abs_d", ascending=False)["feature"].head(14).tolist() if not eff.empty else list(Xtr.columns[:14])
@@ -3874,20 +3875,30 @@ def _try_yourself():
     pick = st.multiselect("Pilih fitur WDBC yang mau kamu pakai (boleh sedikit atau banyak)", pool, default=default, key="try_feats",
                           format_func=lambda f: feat_label("WDBC", f))
     n_all = Xtr.shape[1]
-    all_acc = float(cross_val_score(KNeighborsClassifier(5), Xtr, ytr, cv=5).mean())
-    if pick:
-        acc = float(cross_val_score(KNeighborsClassifier(5), Xtr[pick], ytr, cv=5).mean())
-    else:
-        acc = float("nan")
+    # Sama dengan penelitian: split 75/25 (seed 42) dari data latih, scaler dari data latih-dalam, KNN Euclidean pada data validasi.
+    k_try = int(load_knn_tuning("WDBC")[1].get("k_star", 5))
+    Xi, Xv, yi, yv = train_test_split(Xtr, ytr, test_size=0.25, stratify=ytr, random_state=42)
+    sc = StandardScaler().fit(Xi)
+    Xi_s = pd.DataFrame(sc.transform(Xi), columns=Xtr.columns)
+    Xv_s = pd.DataFrame(sc.transform(Xv), columns=Xtr.columns)
+
+    def _val_acc(cols):
+        return float(KNeighborsClassifier(k_try).fit(Xi_s[cols], yi).score(Xv_s[cols], yv))
+
+    all_acc = _val_acc(list(Xtr.columns))
+    acc = _val_acc(pick) if pick else float("nan")
     fit = (ALPHA * (1 - acc) + BETA * len(pick) / n_all) if pick else float("nan")
     fit_all = ALPHA * (1 - all_acc) + BETA * 1.0
-    gb = _best_per_method()
-    best_fit = gb[gb["dataset"] == "WDBC"]["fitness_validation"].min() if not gb.empty and (gb["dataset"] == "WDBC").any() else None
+    gb = _best_by_scenario()
+    gsel = gb[gb["dataset"] == "WDBC"] if not gb.empty else gb
+    best_fit = float(gsel["fitness_validation"].min()) if not gsel.empty else None
     c1, c2, c3 = st.columns(3, gap="medium")
-    c1.metric("Akurasi (cross-validation)", f"{acc * 100:.1f}%" if pick else "—", delta=f"{(acc - all_acc) * 100:+.1f} poin vs semua 30 fitur" if pick else None, delta_color="off")
+    c1.metric("Akurasi validasi", f"{acc * 100:.1f}%" if pick else "—", delta=f"{(acc - all_acc) * 100:+.1f} poin vs semua 30 fitur" if pick else None, delta_color="off")
     c2.metric("Fitness kamu (makin kecil makin baik)", f"{fit:.4f}" if pick else "—", delta=f"semua fitur: {fit_all:.4f}", delta_color="off")
-    c3.metric("Fitness terbaik dari metaheuristic", f"{best_fit:.4f}" if best_fit is not None else "—", help="Fitness validasi terbaik pada WDBC di eksperimen. Cara hitungnya sedikit berbeda (validation split, bukan cross-validation), jadi bandingkan secara kasar saja.")
-    html(f'<div class="small">Kamu memilih <b>{len(pick)}</b> dari 30 fitur. Jumlah seluruh kombinasi yang mungkin: <b>{2 ** 30:,}</b>. '
+    c3.metric("Fitness terbaik dari metaheuristic", f"{best_fit:.4f}" if best_fit is not None else "—",
+              help="Fitness validasi terbaik pada WDBC dari kedua skenario (Direct dan MICC + Clustering) dan ketiga metode, dengan rumus yang sama seperti di sini.")
+    html(f'<div class="small">Dihitung seperti pada penelitian: KNN dengan k = {k_try} pada data validasi, fitness = 0,8 × error + 0,2 × (fitur dipakai ÷ 30). '
+         f'Kamu memilih <b>{len(pick)}</b> dari 30 fitur. Jumlah seluruh kombinasi yang mungkin: <b>{2 ** 30:,}</b>. '
          f'Metaheuristic menjelajahi kombinasi ini secara otomatis, dan jauh lebih sedikit yang benar-benar dievaluasi.</div>')
 
 
@@ -3999,14 +4010,8 @@ def page_meta():
                    ("Hasil SA", "jadi populasi awal GA"), ("GA berjalan", "seperti biasa sampai berhenti"),
                    ("Imbalannya", "awal lebih kuat, tetapi lebih lama")]))
     html('<div style="height:2.2rem"></div>')
-    tabs = st.tabs(["SA Temperature Lab", "Hybrid Flow"])
-    with tabs[0]:
-        _sa_demo()
-    with tabs[1]:
-        html('<div class="card"><div class="card-h"><h3>The Hybrid GA–SA Pipeline</h3></div>'
-             + flow(["Populasi awal", "SA pada tiap agen", "Populasi hasil SA", "Elitism", "Tournament", "Crossover", "Mutation", "Generasi baru"], ALG_COLOR["Hybrid_GA_SA"])
-             + '<p>SA lebih dulu menggali di sekitar setiap agen awal, lalu GA menjelajah luas dari populasi yang sudah lebih baik. '
-               'Karena SA dijalankan pada seluruh agen, jumlah evaluasi fitness (dan waktu) Hybrid lebih besar daripada GA atau SA saja.</p></div>')
+    st.markdown("#### SA Temperature Lab")
+    _sa_demo()
 
     section("Watch the Bits Change", "Pilih eksperimen, lalu telusuri bit demi bit bagaimana solusi terbaik ditemukan.", num="E")
     html('<div class="howto"><div><b>1</b><span>Pilih eksperimen di panel kiri</span></div>'
