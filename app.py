@@ -3543,22 +3543,23 @@ def _knn_playground():
     st.session_state.setdefault("knn_qx", 5.1)
     st.session_state.setdefault("knn_qy", 5.0)
     steps = ["① New point", "② Measure distance", "③ Pick k nearest", "④ Vote"]
-    step = st.pills("Langkah", steps, selection_mode="single", default=steps[0], key="knn_step", label_visibility="collapsed") or steps[0]
+    r1a, r1b = st.columns([3, 1.3], gap="medium", vertical_alignment="center")
+    with r1a:
+        step = st.pills("Langkah", steps, selection_mode="single", default=steps[0], key="knn_step", label_visibility="collapsed") or steps[0]
+    with r1b:
+        show_reg = st.toggle("Tampilkan daerah keputusan", value=False, key="knn_regions",
+                             help="Warna latar menunjukkan prediksi KNN di setiap titik pada bidang.")
     s_i = steps.index(step) + 1
 
-    c1, c2, c3 = st.columns(3, gap="medium")
+    c1, c2, c3, c4 = st.columns([1, 1, 1, 1.15], gap="medium")
     with c1:
         k = st.slider("k (jumlah tetangga)", 1, 15, 5, step=2, key="knn_toy_k")
     with c2:
         qx = st.slider("Posisi titik baru: kiri-kanan", 0.0, 10.0, step=0.1, key="knn_qx")
     with c3:
         qy = st.slider("Posisi titik baru: bawah-atas", 0.0, 10.0, step=0.1, key="knn_qy")
-    p1, p2 = st.columns([2.2, 1], gap="medium", vertical_alignment="center")
-    with p1:
+    with c4:
         st.pills("Posisi contoh", list(KNN_PRESETS), selection_mode="single", key="knn_preset", on_change=_knn_preset)
-    with p2:
-        show_reg = st.toggle("Tampilkan daerah keputusan", value=False, key="knn_regions",
-                             help="Warna latar menunjukkan prediksi KNN di setiap titik pada bidang.")
 
     q = np.array([qx, qy])
     d = np.linalg.norm(X - q, axis=1)
@@ -3607,7 +3608,7 @@ def _knn_playground():
                              marker=dict(symbol="star", size=26, color=star_col, line=dict(width=2, color=INK))))
     fig.update_xaxes(range=[0, 10], title="Fitur 1 (misalnya ukuran sel)", showgrid=True, gridcolor="#F1F3F8", zeroline=False)
     fig.update_yaxes(range=[0, 10], title="Fitur 2 (misalnya kekasaran tepi)", scaleanchor="x", scaleratio=1)
-    style_fig(fig, 520, "Playground KNN", "Geser posisi bintang, ubah k, dan pindah antar langkah untuk melihat KNN berpikir.")
+    style_fig(fig, 400, "Playground KNN", "Geser bintang, ubah k, dan pindah antar langkah.")
 
     left, right = st.columns([1.5, 1], gap="medium")
     with left:
@@ -3644,7 +3645,7 @@ def _knn_playground():
                     f'<div class="tcard win" style="margin:.8rem 0"><div class="tmeta">Prediksi KNN (k = {k})</div><div class="tfit" style="color:{TOY_COL[pred]}">{TOY_NAMES[pred]}</div></div>'
                     f'<div class="small">{insight}</div>')
             head = "Langkah ④: voting"
-        html(f'<div class="card" style="min-height:520px"><div class="card-h"><h3>{head}</h3></div>{body}</div>')
+        html(f'<div class="card" style="min-height:400px"><div class="card-h"><h3>{head}</h3></div>{body}</div>')
 
 
 @st.cache_data(show_spinner=False)
