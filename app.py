@@ -5387,7 +5387,7 @@ def page_method():
         _frac = lambda n, d: f'<span class="fr"><span>{n}</span><span>{d}</span></span>'
         forms = [
             ("Fitness", f"fitness = {ALPHA} × error_KNN + {BETA} × (fitur_terpilih / fitur_total)", "Makin kecil makin baik. Mask kosong diperbaiki dengan satu bit acak."),
-            ("Mutual Information (MI)", "MI(X, Y) = ψ(N) + ⟨ψ(k<sub>i</sub>)⟩ − ⟨ψ(N<sub>y<sub>i</sub></sub>)⟩ − ⟨ψ(m<sub>i</sub>)⟩", "Estimasi MI menggunakan K-Nearest Neighbor. ψ adalah fungsi digamma, dengan k = 3."),
+            ("Mutual Information (MI)", "MI(X, Y) = ψ(N) + ⟨ψ(k<sub>i</sub>)⟩ − ⟨ψ(N<sub>y<sub>i</sub></sub>)⟩ − ⟨ψ(m<sub>i</sub>)⟩", "Estimasi MI menggunakan K-Nearest Neighbor (k=3). ψ adalah fungsi digamma."),
             ("Korelasi Pearson (PCC)", "r<sub>ij</sub> = " + _frac("Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)(x<sub>kj</sub> − x̄<sub>j</sub>)", "√( Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)² · Σ<sub>k=1</sub><sup>n</sup> (x<sub>kj</sub> − x̄<sub>j</sub>)² )"), "Nilainya antara −1 dan 1. Nilai absolut yang dekat 1 berarti dua fitur sangat berkaitan secara linear."),
             ("Skor MICC", "MICC<sub>j</sub> = 0.90 · MI<sub>j</sub> − 0.10 · " + _frac("Σ<sub>i≠j</sub> |r<sub>ij</sub>|", "d − 1"), "MI<sub>j</sub> adalah relevansi fitur ke-j terhadap kelas. Suku kedua adalah rata-rata |PCC| fitur ke-j terhadap fitur lain (penalti redundansi), dengan d jumlah fitur. Dihitung dari data inner-train saja."),
             ("Similarity cluster", "S = 0,7 / (Hamming + ε) + 0,3 / (|Δ akurasi| + ε)", "Dipakai menempatkan kandidat ke cluster terdekat."),
