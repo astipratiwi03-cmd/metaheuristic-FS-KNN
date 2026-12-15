@@ -4637,35 +4637,42 @@ def _scaling_chart(agg, n_feat, metric, ytitle, title, subtitle, scale=1.0, log_
 
 
 def _scaling_story(agg, ds_sorted, base_frames):
-    """Ringkasan kalimat yang dihitung langsung dari data (bukan teks tetap)."""
+    """Tabel ringkas per skenario yang dihitung langsung dari data (bukan teks tetap)."""
     scens = [s for s in ["direct", "MICC_CLUSTER"] if s in agg["scenario"].unique()]
-    items = []
+    bf = (base_frames or {}).get("Baseline_AllFeatures")
+    th = 'style="text-align:right;font-weight:600;padding:.4rem .7rem;border-bottom:1.5px solid #030712;white-space:nowrap"'
+    th0 = 'style="text-align:left;font-weight:600;padding:.4rem .7rem;border-bottom:1.5px solid #030712"'
+    td = 'style="text-align:right;padding:.4rem .7rem;border-bottom:1px solid #E5E7EB;font-variant-numeric:tabular-nums"'
+    td0 = 'style="text-align:left;padding:.4rem .7rem;border-bottom:1px solid #E5E7EB"'
+    out = []
     for sc in scens:
         a = agg[agg["scenario"] == sc].groupby("dataset")[
-            ["accuracy", "f1_macro", "n_selected", "feature_reduction_pct", "runtime_seconds"]].mean()
+            ["accuracy", "n_selected", "feature_reduction_pct", "runtime_seconds"]].mean()
         ds_ok = [d for d in ds_sorted if d in a.index]
-        if len(ds_ok) < 2:
+        if not ds_ok:
             continue
-        acc = " → ".join(f"{d} {a.loc[d, 'accuracy'] * 100:.1f}%" for d in ds_ok)
-        sel = " → ".join(f"{d} {a.loc[d, 'n_selected']:.0f}" for d in ds_ok)
-        red = " → ".join(f"{a.loc[d, 'feature_reduction_pct']:.0f}%" for d in ds_ok)
-        r0, r1 = a.loc[ds_ok[0], "runtime_seconds"], a.loc[ds_ok[-1], "runtime_seconds"]
-        items.append(
-            f"<b>{SCEN_NAME[sc]}</b><br>"
-            f"Akurasi test (rata-rata GA, SA, Hybrid): {acc}.<br>"
-            f"Fitur terpilih: {sel} (reduksi {red}).<br>"
-            f"Waktu komputasi: {ds_ok[-1]} sekitar <b>{r1 / max(r0, 1e-9):.1f}×</b> {ds_ok[0]} "
-            f"({r0:.2f} s → {r1:.2f} s)."
-        )
-    bf = (base_frames or {}).get("Baseline_AllFeatures")
-    if bf is not None:
-        for sc in scens:
-            a = agg[agg["scenario"] == sc].groupby("dataset")["accuracy"].mean()
+        if bf is not None:
             bf_s = bf.xs(sc, level=0) if (isinstance(bf.index, pd.MultiIndex) and sc in bf.index.get_level_values(0)) else bf
-            parts = [f"{d} {(a[d] - bf_s.loc[d, 'accuracy']) * 100:+.1f} poin" for d in ds_sorted if d in a.index and d in bf_s.index]
-            if parts:
-                items.append(f"<b>Selisih akurasi terhadap KNN semua fitur ({SCEN_NAME[sc]})</b><br>{' · '.join(parts)}.")
-    return "".join(f'<li style="margin-bottom:.6rem">{x}</li>' for x in items)
+        rows = []
+        for d in ds_ok:
+            if bf is not None and d in bf_s.index:
+                dlt = (a.loc[d, "accuracy"] - bf_s.loc[d, "accuracy"]) * 100
+                dtxt = f"{dlt:+.1f}".replace("-", "−")
+            else:
+                dtxt = "—"
+            rows.append(
+                f'<tr><td {td0}>{d}</td><td {td}>{a.loc[d, "accuracy"] * 100:.1f}%</td><td {td}>{dtxt}</td>'
+                f'<td {td}>{a.loc[d, "n_selected"]:,.0f}</td><td {td}>{a.loc[d, "feature_reduction_pct"]:.0f}%</td>'
+                f'<td {td}>{a.loc[d, "runtime_seconds"]:.2f}</td></tr>')
+        out.append(
+            f'<div style="font-weight:600;margin:.9rem 0 .3rem">{SCEN_NAME[sc]}</div>'
+            f'<table style="width:100%;border-collapse:collapse;font-size:.88rem;color:{INK}"><thead><tr>'
+            f'<th {th0}>Dataset</th><th {th}>Akurasi test</th><th {th}>Selisih vs KNN semua fitur (poin)</th>'
+            f'<th {th}>Fitur terpilih</th><th {th}>Reduksi fitur</th><th {th}>Waktu (detik)</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>')
+    out.append(f'<div style="font-size:.8rem;color:{STEEL};margin-top:.7rem">Nilai adalah rata-rata GA, SA, dan Hybrid pada konfigurasi terbaik masing-masing. '
+               f'Selisih akurasi dihitung terhadap KNN semua fitur pada nilai k yang sama.</div>')
+    return "".join(out)
 
 
 def render_dataset_scaling():
@@ -4745,9 +4752,8 @@ def render_dataset_scaling():
         except Exception:
             pass
 
-    html(f'<div class="card"><div class="card-h"><h3>Key Differences</h3><span>dihitung dari data</span></div>'
-         f'<ul style="margin:.2rem 0 0 1.1rem;padding:0;font-size:.88rem;color:{INK};line-height:1.6">'
-         f'{_scaling_story(agg, ds_sorted, base_frames)}</ul></div>')
+    html(f'<div class="card"><div class="card-h"><h3>Key Differences</h3><span>dihitung dari data eksperimen</span></div>'
+         f'{_scaling_story(agg, ds_sorted, base_frames)}</div>')
 
     show = agg.copy()
     show["Dataset"] = show["dataset"]
