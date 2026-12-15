@@ -3956,10 +3956,10 @@ def page_meta():
     section("Which Features Enter the Search? (MICC)", "Filter awal yang menyaring fitur sebelum GA, SA, atau Hybrid bekerja. MICC = Mutually Informed Correlation Coefficient.", num="C")
     html('<div class="fgd two">'
          '<div class="fgc" style="--c:#030712"><div class="fgh"><span class="fgn">R</span><b>Relevansi: Mutual Information (MI)</b></div>'
-         '<p>Mengukur seberapa besar informasi fitur <i>f</i> tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas. Karena fitur bernilai kontinu, MI diestimasi dengan estimator <i>k</i>-nearest neighbor untuk data diskret dan kontinu (Ross, 2014; <i>k</i> = 3, satuan <i>nats</i>).</p>'
+         '<p>Mengukur seberapa besar informasi fitur <i>f</i>&nbsp;tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas.</p>'
          '</div>'
          '<div class="fgc" style="--c:#1F6F85"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |PCC|</b></div>'
-         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, memakai rata-rata nilai absolut korelasi Pearson (PCC). Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
+         '<p>Mengukur seberapa mirip fitur <i>f</i>&nbsp;dengan fitur lain, memakai rata-rata nilai absolut korelasi Pearson (PCC). Makin besar, makin banyak informasinya yang sudah terwakili fitur lain.</p>'
          '</div></div>')
     html('<p class="small" style="margin:.4rem 0 .9rem">Skor MICC = 0,9 × relevansi − 0,1 × redundansi, sehingga relevansi diutamakan dan redundansi menjadi penalti. Rumus lengkapnya ada di halaman Methodology, tab Formulas.</p>')
     html('<div class="card"><div class="card-h"><h3>Urutan kerja MICC</h3><span>dihitung dari data inner-train saja</span></div><div class="stl">'
@@ -5387,7 +5387,7 @@ def page_method():
         _frac = lambda n, d: f'<span class="fr"><span>{n}</span><span>{d}</span></span>'
         forms = [
             ("Fitness", f"fitness = {ALPHA} × error_KNN + {BETA} × (fitur_terpilih / fitur_total)", "Makin kecil makin baik. Mask kosong diperbaiki dengan satu bit acak."),
-            ("Mutual Information (MI)", "MI(X, Y) = ψ(N) + ⟨ψ(k<sub>i</sub>)⟩ − ⟨ψ(N<sub>y<sub>i</sub></sub>)⟩ − ⟨ψ(m<sub>i</sub>)⟩", "Estimator k-nearest neighbor untuk data diskret dan kontinu (Ross, 2014). ψ adalah fungsi digamma, N jumlah pengamatan, ⟨·⟩ rata-rata atas semua pengamatan i. Untuk pengamatan i berkelas y<sub>i</sub>: N<sub>y<sub>i</sub></sub> = banyak pengamatan sekelas, k<sub>i</sub> = min(k, N<sub>y<sub>i</sub></sub> − 1) tetangga terdekat dalam kelas yang sama, r<sub>i</sub> = jarak ke tetangga ke-k<sub>i</sub>, dan m<sub>i</sub> = banyak pengamatan (semua kelas, termasuk i) dalam jarak r<sub>i</sub>. Hasil negatif dipotong menjadi 0. Memakai ln, jadi satuannya nats; k = 3 (mutual_info_classif, scikit-learn). Sumber: Ross, B. C. (2014). Mutual information between discrete and continuous data sets. PLoS ONE, 9(2), e87357. doi:10.1371/journal.pone.0087357"),
+            ("Mutual Information (MI)", "MI(X, Y) = ψ(N) + ⟨ψ(k<sub>i</sub>)⟩ − ⟨ψ(N<sub>y<sub>i</sub></sub>)⟩ − ⟨ψ(m<sub>i</sub>)⟩", "Estimasi MI menggunakan K-Nearest Neighbor. ψ adalah fungsi digamma, dengan k = 3."),
             ("Korelasi Pearson (PCC)", "r<sub>ij</sub> = " + _frac("Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)(x<sub>kj</sub> − x̄<sub>j</sub>)", "√( Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)² · Σ<sub>k=1</sub><sup>n</sup> (x<sub>kj</sub> − x̄<sub>j</sub>)² )"), "Nilainya antara −1 dan 1. Nilai absolut yang dekat 1 berarti dua fitur sangat berkaitan secara linear."),
             ("Skor MICC", "MICC<sub>j</sub> = 0.90 · MI<sub>j</sub> − 0.10 · " + _frac("Σ<sub>i≠j</sub> |r<sub>ij</sub>|", "d − 1"), "MI<sub>j</sub> adalah relevansi fitur ke-j terhadap kelas. Suku kedua adalah rata-rata |PCC| fitur ke-j terhadap fitur lain (penalti redundansi), dengan d jumlah fitur. Dihitung dari data inner-train saja."),
             ("Similarity cluster", "S = 0,7 / (Hamming + ε) + 0,3 / (|Δ akurasi| + ε)", "Dipakai menempatkan kandidat ke cluster terdekat."),
