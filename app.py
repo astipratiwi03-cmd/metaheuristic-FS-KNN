@@ -4090,6 +4090,7 @@ def _method_verdict_cards(ds: str):
                  f'<div class="vh"><span class="vdot"></span><b style="color:{ALG_TEXT[a]}">{ALG_SHORT[a]}</b>{crown}</div>'
                  f'<div class="vchips"><span>{SCEN_BTN[r["scenario"]]}</span><span>{cfg_name(r["config_id"])}</span><span>k = {int(r["k"])}</span></div>'
                  f'<div class="vgrid">'
+                 f'<div class="vt" style="grid-column:1/-1"><small>Fitness validasi (makin kecil makin baik)</small><b>{r["fitness_validation"]:.4f}</b></div>'
                  f'<div class="vt"><small>Akurasi test</small><b>{r["accuracy"] * 100:.1f}%</b></div>'
                  f'<div class="vt"><small>F1-macro</small><b>{r["f1_macro"]:.3f}</b></div>'
                  f'<div class="vt"><small>Fitur terpilih</small><b>{r["n_selected"]:.0f}</b></div>'
