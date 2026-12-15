@@ -3302,20 +3302,27 @@ def page_data():
     page_header("Meet the Data",
                 "Kita memakai tiga dataset medis yang ukurannya sangat berbeda. Sebelum menyeleksi fitur, kenali dulu isi datanya: apa yang diukur, apa yang ditebak, dan apa arti tiap kolomnya.")
     dataset_picker("dspage")
+    html("""<style>
+.dsfit{box-sizing:border-box;min-height:450px;margin-bottom:0!important;display:flex;flex-direction:column;justify-content:center}
+.dsfit .kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:.5rem!important}
+[data-testid="stMain"]:has(.dsfit) [data-testid="stTabs"]{margin-top:1.1rem}
+[data-testid="stMain"]:has(.dsfit) [role="tabpanel"]{padding-top:.2rem!important}
+[data-testid="stMain"]:has(.dsfit) [role="tabpanel"] .sec-h{margin:.9rem 0 .6rem!important}
+</style>""")
     info, meta = DATASET_INFO[DS], DS_META[DS]
     ratio = info["features"] / info["samples"]
     left, right = st.columns([1.2, 1], gap="medium")
     with left:
-        html(f'<div class="illu">{ILLU[DS]()}<div class="small" style="margin-top:.4rem">{info["img_caption"]}</div></div>')
+        html(f'<div class="illu dsfit">{ILLU[DS]()}<div class="small" style="margin-top:.4rem">{info["img_caption"]}</div></div>')
     with right:
         html(
-            f'<div class="card"><div class="card-h"><h3 style="font-size:1.3rem">{info["title"]}</h3><span>{info["short_tag"]}</span></div>'
+            f'<div class="card dsfit"><div class="card-h"><h3 style="font-size:1.3rem">{info["title"]}</h3><span>{info["short_tag"]}</span></div>'
             f'<p style="font-size:1.02rem;color:{INK};font-weight:500">{meta["one_liner"]}</p>'
-            f'<div class="kpis" style="grid-template-columns:repeat(2,1fr);margin:.8rem 0 .6rem">'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Sampel</div><div class="kpi-v" style="font-size:1.45rem">{info["samples"]:,}</div></div>'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Fitur</div><div class="kpi-v" style="font-size:1.45rem">{info["features"]:,}</div></div>'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Kelas</div><div class="kpi-v" style="font-size:1.45rem">{info["n_classes"]}</div></div>'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Fitur per sampel</div><div class="kpi-v" style="font-size:1.45rem">{ratio:.2f}</div></div></div>'
+            f'<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin:.7rem 0 .6rem">'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Sampel</div><div class="kpi-v" style="font-size:1.3rem">{info["samples"]:,}</div></div>'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Fitur</div><div class="kpi-v" style="font-size:1.3rem">{info["features"]:,}</div></div>'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Kelas</div><div class="kpi-v" style="font-size:1.3rem">{info["n_classes"]}</div></div>'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Fitur per sampel</div><div class="kpi-v" style="font-size:1.3rem">{ratio:.2f}</div></div></div>'
             f'<div class="small"><b>{meta["row"]}.</b> {meta["cols"]}.</div>'
             f'<div class="small" style="margin-top:.35rem"><b>Kelas:</b> {info["class_summary"]}</div></div>'
         )
@@ -3543,23 +3550,22 @@ def _knn_playground():
     st.session_state.setdefault("knn_qx", 5.1)
     st.session_state.setdefault("knn_qy", 5.0)
     steps = ["① New point", "② Measure distance", "③ Pick k nearest", "④ Vote"]
-    r1a, r1b = st.columns([3, 1.3], gap="medium", vertical_alignment="center")
-    with r1a:
-        step = st.pills("Langkah", steps, selection_mode="single", default=steps[0], key="knn_step", label_visibility="collapsed") or steps[0]
-    with r1b:
-        show_reg = st.toggle("Tampilkan daerah keputusan", value=False, key="knn_regions",
-                             help="Warna latar menunjukkan prediksi KNN di setiap titik pada bidang.")
+    step = st.pills("Langkah", steps, selection_mode="single", default=steps[0], key="knn_step", label_visibility="collapsed") or steps[0]
     s_i = steps.index(step) + 1
 
-    c1, c2, c3, c4 = st.columns([1, 1, 1, 1.15], gap="medium")
+    c1, c2, c3 = st.columns(3, gap="medium")
     with c1:
         k = st.slider("k (jumlah tetangga)", 1, 15, 5, step=2, key="knn_toy_k")
     with c2:
         qx = st.slider("Posisi titik baru: kiri-kanan", 0.0, 10.0, step=0.1, key="knn_qx")
     with c3:
         qy = st.slider("Posisi titik baru: bawah-atas", 0.0, 10.0, step=0.1, key="knn_qy")
-    with c4:
+    p1, p2 = st.columns([2.2, 1], gap="medium", vertical_alignment="center")
+    with p1:
         st.pills("Posisi contoh", list(KNN_PRESETS), selection_mode="single", key="knn_preset", on_change=_knn_preset)
+    with p2:
+        show_reg = st.toggle("Tampilkan daerah keputusan", value=False, key="knn_regions",
+                             help="Warna latar menunjukkan prediksi KNN di setiap titik pada bidang.")
 
     q = np.array([qx, qy])
     d = np.linalg.norm(X - q, axis=1)
@@ -4815,7 +4821,58 @@ def _sens_rows(alg):
     return sorted(out, key=lambda r: -r["spread"])
 
 
+_KT_CSS = """<style>
+[data-testid="stMain"]:has(.ktk) .page-h{padding:1rem 1.5rem!important;margin:0 0 .7rem!important}
+[data-testid="stMain"]:has(.ktk) .page-h .eyebrow{font-size:.78rem!important;padding:.3rem .7rem!important;margin-bottom:.4rem!important}
+[data-testid="stMain"]:has(.ktk) .page-h h1{font-size:1.9rem!important;margin:0!important;line-height:1.1!important}
+[data-testid="stMain"]:has(.ktk) .sec-h{margin:1.1rem 0 .55rem!important}
+[data-testid="stMain"]:has(.ktk) .sec-h h2{font-size:1.2rem!important}
+[data-testid="stMain"]:has(.ktk) .sec-h p{font-size:.88rem!important;margin:.15rem 0 0!important}
+[data-testid="stMain"]:has(.ktk) .sec-h .nm{width:24px;height:24px;font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) .khero{padding:1.1rem 1.5rem!important;gap:1.1rem;margin-bottom:.8rem;border-radius:22px!important}
+[data-testid="stMain"]:has(.ktk) .khero .ey{font-size:.76rem!important;padding:.28rem .7rem!important;margin-bottom:.5rem}
+[data-testid="stMain"]:has(.ktk) .khero h1{font-size:clamp(1.35rem,2.4vw,1.8rem)!important;line-height:1.12!important;letter-spacing:-.02em!important;margin:0 0 .5rem!important;max-width:none!important}
+[data-testid="stMain"]:has(.ktk) .khero p{font-size:.86rem!important;line-height:1.5!important}
+[data-testid="stMain"]:has(.ktk) .khr{gap:.4rem}
+[data-testid="stMain"]:has(.ktk) .kst{padding:.4rem .8rem;border-radius:16px!important}
+[data-testid="stMain"]:has(.ktk) .kst b{font-size:1.25rem}
+[data-testid="stMain"]:has(.ktk) .kst span{font-size:.78rem}
+[data-testid="stMain"]:has(.ktk) .kgrid,[data-testid="stMain"]:has(.ktk) .pgrid,[data-testid="stMain"]:has(.ktk) .sgrid{gap:.7rem}
+[data-testid="stMain"]:has(.ktk) .kc{padding:.8rem 1rem .9rem;border-radius:18px}
+[data-testid="stMain"]:has(.ktk) .kc,[data-testid="stMain"]:has(.ktk) .pcard{min-height:0!important}
+[data-testid="stMain"]:has(.ktk) .kc-top{margin-bottom:.4rem}
+[data-testid="stMain"]:has(.ktk) .kc .kn{width:1.35rem;height:1.35rem;font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) .kc .kt{font-size:.68rem}
+[data-testid="stMain"]:has(.ktk) .kc .kbig{font-size:1.55rem}
+[data-testid="stMain"]:has(.ktk) .kc .kbig small{font-size:.8rem}
+[data-testid="stMain"]:has(.ktk) .kc h4{font-size:.9rem;margin:.4rem 0 .2rem}
+[data-testid="stMain"]:has(.ktk) .kc p{font-size:.8rem;line-height:1.45}
+[data-testid="stMain"]:has(.ktk) .pcard{padding:.7rem 1rem;border-radius:18px}
+[data-testid="stMain"]:has(.ktk) .pcard .pname{font-size:.82rem}
+[data-testid="stMain"]:has(.ktk) .pcard .pbig{font-size:1.55rem;margin:.1rem 0}
+[data-testid="stMain"]:has(.ktk) .pcard .plab{font-size:.78rem;line-height:1.4}
+[data-testid="stMain"]:has(.ktk) .pcard .pfoot{font-size:.76rem;margin-top:.4rem;padding-top:.4rem}
+[data-testid="stMain"]:has(.ktk) .card{padding:.9rem 1.1rem!important;margin-bottom:.6rem}
+[data-testid="stMain"]:has(.ktk) .card-h{margin-bottom:.45rem}
+[data-testid="stMain"]:has(.ktk) .card-h h3{font-size:1rem!important}
+[data-testid="stMain"]:has(.ktk) .card-h>span,[data-testid="stMain"]:has(.ktk) .card .small{font-size:.78rem}
+[data-testid="stMain"]:has(.ktk) .srow{padding:.35rem 0}
+[data-testid="stMain"]:has(.ktk) .srow .sl{font-size:.8rem;margin-bottom:.2rem}
+[data-testid="stMain"]:has(.ktk) .srow .sn{font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) .tips{gap:.1rem 1.1rem;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+[data-testid="stMain"]:has(.ktk) .tips li{padding:.3rem 0;gap:.6rem}
+[data-testid="stMain"]:has(.ktk) .tips .tn{flex-basis:1.4rem;height:1.4rem;font-size:.74rem}
+[data-testid="stMain"]:has(.ktk) .tips b{font-size:.86rem}
+[data-testid="stMain"]:has(.ktk) .tips p{font-size:.78rem;line-height:1.45}
+[data-testid="stMain"]:has(.ktk) .ftbl th{padding:.4rem .6rem;font-size:.76rem}
+[data-testid="stMain"]:has(.ktk) .ftbl td{padding:.4rem .6rem;font-size:.82rem;line-height:1.3}
+[data-testid="stMain"]:has(.ktk) .ftbl .sub{font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) div[class*="st-key-nextstep"]{padding:.7rem 1.4rem;margin-top:1.5rem}
+</style><div class="ktk" style="display:none"></div>"""
+
+
 def page_conclusion():
+    html(_KT_CSS)
     page_header("Key Takeaways", "")
     bt = _best_per_method()
     if bt.empty:
