@@ -3712,9 +3712,8 @@ def _knn_real():
     cmap = DATASET_INFO[DS]["class_code_map"]
     cls_vals = sorted(np.unique(ytr).tolist())
     cls_col_map = {c: CLASS_COLORS[i % 5] for i, c in enumerate(cls_vals)}
-    callout("info", f"Memakai fitur hasil eksperimen terbaik pada {DS}",
-            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> ({cfg_name(CFG)}, k = {KVAL}) pada seed {int(ROW['seed'])}. "
-            "Ingin melihat metode atau parameter lain? Ubah di Langkah 3 atau 4.")
+    html(f'<div class="small" style="margin:.1rem 0 .5rem">KNN memakai <b>{len(sel_feats):,}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> '
+         f'({cfg_name(CFG)}, k = {KVAL}, seed {int(ROW["seed"])}). Ubah metode atau parameter di Langkah 3 atau 4.</div>')
 
     c1, c2, c3 = st.columns([1.3, 1.5, 1.0], gap="medium")
     with c1:
@@ -3764,8 +3763,8 @@ def _knn_real():
                                  marker=dict(symbol="star", size=22, color=AMBER_MK, line=dict(width=2, color=INK))))
         fig.update_xaxes(title=ax_x)
         fig.update_yaxes(title=ax_y)
-        style_fig(fig, 400, f"Tetangga terdekat untuk pasien uji #{s_idx}",
-                  f"Jarak dihitung pada {len(sel_feats)} fitur terpilih, lalu digambar ulang dalam 2D agar bisa dilihat.")
+        style_fig(fig, 330, f"Tetangga terdekat untuk pasien uji #{s_idx}",
+                  f"Jarak dihitung pada {len(sel_feats):,} fitur terpilih. Gambar 2D hanya proyeksi, jarak sebenarnya ada di tabel.")
         plot(fig)
 
     with col_v:
@@ -3783,7 +3782,7 @@ def _knn_real():
              f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.5rem 0">'
              f'<div class="tcard"><div class="tmeta">Prediksi KNN</div><div class="tfit" style="font-size:1.05rem">{cmap.get(pred_lbl, pred_lbl)}</div></div>'
              f'<div class="tcard"><div class="tmeta">Kelas sebenarnya</div><div class="tfit" style="font-size:1.05rem">{cmap.get(true_lbl, true_lbl)}</div></div></div>'
-             f'<div style="overflow:auto;max-height:150px"><table class="ftbl"><thead><tr><th>Urutan</th><th>Kelas</th><th style="text-align:right">Jarak</th></tr></thead><tbody>{nbr_rows}</tbody></table></div></div>')
+             f'<div style="overflow:auto;max-height:110px"><table class="ftbl"><thead><tr><th>Urutan</th><th>Kelas</th><th style="text-align:right">Jarak</th></tr></thead><tbody>{nbr_rows}</tbody></table></div></div>')
 
     knn_sel = KNeighborsClassifier(n_neighbors=KVAL).fit(Xtr[sel_feats], ytr)
     pr_sel = knn_sel.predict(Xte[sel_feats])
@@ -3803,7 +3802,10 @@ def _knn_real():
         msg = (f"Fitur terpilih <b>{'lebih akurat' if diff > 0 else 'setara'}</b> ({diff:+.1f} poin) dengan <b>{Xtr.shape[1] / max(len(sel_feats), 1):.0f}× lebih sedikit fitur</b>."
                if diff >= 0 else
                f"Akurasi turun {abs(diff):.1f} poin, tetapi fiturnya <b>{Xtr.shape[1] / max(len(sel_feats), 1):.0f}× lebih sedikit</b>. Ini trade-off antara akurasi dan kesederhanaan model.")
-        html(f'<div class="card"><div class="card-h"><h3>Impact of Feature Selection</h3><span>k = {KVAL}</span></div>{g_html}<p style="margin-top:.6rem">{msg}</p></div>')
+        html('<style>.cmpx{padding:.8rem 1rem!important}.cmpx .card-h{margin-bottom:.2rem}.cmpx .card-h h3{font-size:1rem}'
+             '.cmpx .goal-item{padding:.4rem 0}.cmpx .goal-top{margin-bottom:.3rem}.cmpx .goal-ic{width:28px;height:28px}'
+             '.cmpx .goal-t{font-size:.86rem}.cmpx .goal-s{font-size:.8rem}.cmpx .goal-pct{font-size:.92rem}.cmpx p{font-size:.85rem;margin:.4rem 0 0}</style>')
+        html(f'<div class="card cmpx"><div class="card-h"><h3>Impact of Feature Selection</h3><span>k = {KVAL}</span></div>{g_html}<p>{msg}</p></div>')
     with c_r:
         cm_df = rd(RESULTS / "evaluation" / f"{ROW['experiment_id']}_confusion_matrix.csv")
         if not cm_df.empty:
@@ -3816,7 +3818,7 @@ def _knn_real():
                                           colorscale=[[0, "#F1F3F8"], [1, "#A5B4FC"]], showscale=False, xgap=4, ygap=4))
             fig_cm.update_xaxes(title="Prediksi KNN")
             fig_cm.update_yaxes(title="Kelas sebenarnya", autorange="reversed")
-            style_fig(fig_cm, 300, "Di mana KNN benar dan salah?", f"Total {tot_cm} data uji. Diagonal = tebakan benar.", legend=False)
+            style_fig(fig_cm, 235, "Di mana KNN benar dan salah?", f"Total {tot_cm} data uji. Diagonal = tebakan benar.", legend=False)
             plot(fig_cm)
 
     tun, rec = load_knn_tuning(DS)
@@ -3834,7 +3836,7 @@ def _knn_real():
                             annotation_font=dict(color=INK, size=13))
         fig_t.update_xaxes(title="Jumlah tetangga (k)", tickmode="array", tickvals=tun["k"].astype(int).tolist(), ticktext=[str(int(x)) for x in tun["k"]])
         fig_t.update_yaxes(title="Skor")
-        style_fig(fig_t, 300, f"Bagaimana k dipilih untuk {DS}?", "Kami mencoba beberapa nilai k pada data validasi dan memakai yang F1-macro-nya terbaik.")
+        style_fig(fig_t, 230, f"Bagaimana k dipilih untuk {DS}?", "Kami mencoba beberapa nilai k pada data validasi dan memakai yang F1-macro-nya terbaik.")
         plot(fig_t)
 
 
