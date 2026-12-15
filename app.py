@@ -3764,7 +3764,7 @@ def _knn_real():
                                  marker=dict(symbol="star", size=22, color=AMBER_MK, line=dict(width=2, color=INK))))
         fig.update_xaxes(title=ax_x)
         fig.update_yaxes(title=ax_y)
-        style_fig(fig, 430, f"Tetangga terdekat untuk pasien uji #{s_idx}",
+        style_fig(fig, 400, f"Tetangga terdekat untuk pasien uji #{s_idx}",
                   f"Jarak dihitung pada {len(sel_feats)} fitur terpilih, lalu digambar ulang dalam 2D agar bisa dilihat.")
         plot(fig)
 
@@ -3776,11 +3776,14 @@ def _knn_real():
             f'<tr><td>{r}</td><td>{cmap.get(int(nl), str(nl))}</td><td style="text-align:right;font-family:var(--mono)">{dv:.3f}</td></tr>'
             for r, (nl, dv) in enumerate(zip(nbr_labels, dists), 1))
         verdict = (f'<span style="color:{OK_C};font-weight:500">Tebakan benar</span>' if ok else f'<span style="color:{BAD_C};font-weight:500">Tebakan salah</span>')
-        html(f'<div class="card"><div class="card-h"><h3>Voting Result (k = {k_sim})</h3><span>{verdict}</span></div>{vbars}'
-             f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.8rem 0">'
+        html('<style>.vcmp{padding:.8rem 1rem!important}.vcmp .card-h{margin-bottom:.3rem}.vcmp .card-h h3{font-size:1rem}'
+             '.vcmp .vrow{margin:.3rem 0}.vcmp .tcard{padding:.35rem .6rem}.vcmp .tcard .tfit{font-size:.95rem!important;margin:.05rem 0}'
+             '.vcmp .ftbl th{padding:.25rem .5rem;font-size:.76rem}.vcmp .ftbl td{padding:.22rem .5rem;font-size:.8rem;line-height:1.25}</style>')
+        html(f'<div class="card vcmp"><div class="card-h"><h3>Voting Result (k = {k_sim})</h3><span>{verdict}</span></div>{vbars}'
+             f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.5rem 0">'
              f'<div class="tcard"><div class="tmeta">Prediksi KNN</div><div class="tfit" style="font-size:1.05rem">{cmap.get(pred_lbl, pred_lbl)}</div></div>'
              f'<div class="tcard"><div class="tmeta">Kelas sebenarnya</div><div class="tfit" style="font-size:1.05rem">{cmap.get(true_lbl, true_lbl)}</div></div></div>'
-             f'<div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>Urutan</th><th>Kelas</th><th style="text-align:right">Jarak</th></tr></thead><tbody>{nbr_rows}</tbody></table></div></div>')
+             f'<div style="overflow:auto;max-height:150px"><table class="ftbl"><thead><tr><th>Urutan</th><th>Kelas</th><th style="text-align:right">Jarak</th></tr></thead><tbody>{nbr_rows}</tbody></table></div></div>')
 
     knn_sel = KNeighborsClassifier(n_neighbors=KVAL).fit(Xtr[sel_feats], ytr)
     pr_sel = knn_sel.predict(Xte[sel_feats])
