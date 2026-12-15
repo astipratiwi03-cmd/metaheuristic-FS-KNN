@@ -3818,6 +3818,7 @@ def _knn_real():
 
     tun, rec = load_knn_tuning(DS)
     if not tun.empty:
+        tun = tun.sort_values("k").reset_index(drop=True)
         k_star = rec.get("recommended_k", rec.get("k_star"))
         fig_t = go.Figure()
         fig_t.add_trace(go.Scatter(x=tun["k"], y=tun["f1_macro"], mode="lines+markers", name="F1-macro validasi",
@@ -3828,7 +3829,7 @@ def _knn_real():
         if k_star is not None:
             fig_t.add_vline(x=int(k_star), line_dash="dash", line_color=PINK, line_width=2, annotation_text=f"k terbaik = {k_star}",
                             annotation_font=dict(color=INK, size=13))
-        fig_t.update_xaxes(title="Jumlah tetangga (k)", dtick=2)
+        fig_t.update_xaxes(title="Jumlah tetangga (k)", tickmode="array", tickvals=tun["k"].astype(int).tolist(), ticktext=[str(int(x)) for x in tun["k"]])
         fig_t.update_yaxes(title="Skor")
         style_fig(fig_t, 300, f"Bagaimana k dipilih untuk {DS}?", "Kami mencoba beberapa nilai k pada data validasi dan memakai yang F1-macro-nya terbaik.")
         plot(fig_t)
