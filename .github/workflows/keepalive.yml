@@ -2,8 +2,9 @@ name: Keep Streamlit app awake
 
 on:
   schedule:
-    - cron: "17 */6 * * *"   # setiap 6 jam (waktu UTC)
-  workflow_dispatch: {}       # bisa dijalankan manual dari tab Actions
+    - cron: "7 */2 * * *"          # tiap 2 jam (UTC)
+    - cron: "37 1,7,13,19 * * *"   # cadangan
+  workflow_dispatch: {}            # bisa dijalankan manual dari tab Actions
 
 jobs:
   visit:
@@ -57,6 +58,7 @@ jobs:
                   if ok:
                       break
               if ok:
+                  page.wait_for_timeout(30000)   # tetap terhubung 30 detik
                   print("OK: app aktif")
                   sys.exit(0)
               print("GAGAL. Isi halaman:")
