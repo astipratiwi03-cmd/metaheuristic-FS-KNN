@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_GA_direct_GA-14-ADAPTIVE_K3_SEED44_FOLD0,SPECTF,GA,GA-14-ADAPTIVE,adaptive,0.9,0.05,3,44,0,0.14823014195107218,direct,7,84.0909090909091,0.7222222222222222,0.6035714285714285,0.6226215644820295,0.6096385542168674,0.7441860465116278,900,1.151132749975659

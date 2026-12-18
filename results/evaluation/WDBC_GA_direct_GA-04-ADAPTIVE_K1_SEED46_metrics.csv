@@ -1,2 +1,0 @@
-experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,n_evaluations,runtime_seconds
-WDBC_GA_direct_GA-04-ADAPTIVE_K1_SEED46,WDBC,GA,GA-04-ADAPTIVE,adaptive,0.9,0.01,1,46,0.06070175438596496,direct,7,76.66666666666666,0.8859649122807017,0.8875043875043875,0.8650793650793651,0.8740973579135163,380,1.2581746249925345

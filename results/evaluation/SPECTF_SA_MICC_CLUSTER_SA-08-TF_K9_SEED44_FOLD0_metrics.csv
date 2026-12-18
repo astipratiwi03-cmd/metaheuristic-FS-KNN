@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_SA_MICC_CLUSTER_SA-08-TF_K9_SEED44_FOLD0,SPECTF,SA,SA-08-TF,not_applicable,,,9,44,0,0.17918050941306757,MICC_CLUSTER,10,77.27272727272727,0.8148148148148148,0.7145877378435518,0.7145877378435518,0.7145877378435518,0.7579281183932347,306,0.33567337499698624

@@ -1,0 +1,96 @@
+{
+  "experiment_id": "SPECTF_SA_MICC_CLUSTER_SA-07-TF_K9_SEED42_FOLD0",
+  "dataset": "SPECTF",
+  "algorithm": "SA",
+  "config": {
+    "config_id": "SA-07-TF",
+    "T0": 500,
+    "cooling": 0.95,
+    "iters": 300,
+    "Tf": 0.01
+  },
+  "k": 9,
+  "seed": 42,
+  "runtime_seconds": 0.23198062501614913,
+  "scenario": "MICC_CLUSTER",
+  "delta_scale": 10000.0,
+  "micc_selected_indices": [
+    40,
+    10,
+    43,
+    15,
+    25,
+    41,
+    39,
+    29,
+    32,
+    33,
+    11,
+    5,
+    42,
+    1,
+    3,
+    38,
+    14,
+    4,
+    20,
+    23,
+    7,
+    18,
+    37,
+    31,
+    22,
+    9,
+    21,
+    16,
+    27,
+    24
+  ],
+  "n_features_original": 44,
+  "initialization": {
+    "candidate_count": 4,
+    "n_clusters": 1,
+    "cluster_labels": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "center_masks": [
+      "001010111101100001111111011001"
+    ],
+    "representative_masks": [
+      "010100111100011100111110000000"
+    ]
+  },
+  "best_fitness": 0.18748615725359916,
+  "best_error": 0.15935769656699894,
+  "n_evaluations": 217,
+  "stop_reason": "final_temperature_reached",
+  "iterations_completed": 211,
+  "n_selected": 9,
+  "best_mask": "000010001000010000001111000101",
+  "selected_feature_indices": [
+    25,
+    32,
+    1,
+    7,
+    18,
+    37,
+    31,
+    16,
+    24
+  ],
+  "selected_feature_names": [
+    "feature_26",
+    "feature_33",
+    "feature_2",
+    "feature_8",
+    "feature_19",
+    "feature_38",
+    "feature_32",
+    "feature_17",
+    "feature_25"
+  ],
+  "log_level": "full"
+}

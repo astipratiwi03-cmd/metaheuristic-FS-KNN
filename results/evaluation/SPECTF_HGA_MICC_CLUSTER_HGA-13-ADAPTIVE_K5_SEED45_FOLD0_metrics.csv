@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_HGA_MICC_CLUSTER_HGA-13-ADAPTIVE_K5_SEED45_FOLD0,SPECTF,Hybrid_GA_SA,HGA-13-ADAPTIVE,adaptive,0.7,0.01,5,45,0,0.14429678848283506,MICC_CLUSTER,3,93.18181818181819,0.7962962962962963,0.6739130434782609,0.635306553911205,0.6487285629804849,0.7864693446088794,3930,4.0521383750019595

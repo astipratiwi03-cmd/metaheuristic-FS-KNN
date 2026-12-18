@@ -1,2 +1,0 @@
-experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,n_evaluations,runtime_seconds
-Leukemia_HGA_direct_HGA-13-ADAPTIVE_K3_SEED42,Leukemia,Hybrid_GA_SA,HGA-13-ADAPTIVE,adaptive,0.7,0.01,3,42,0.13831487597953498,direct,2187,57.50922867689916,0.7333333333333333,0.7083333333333333,0.65,0.6590909090909092,3990,27.45084995799698

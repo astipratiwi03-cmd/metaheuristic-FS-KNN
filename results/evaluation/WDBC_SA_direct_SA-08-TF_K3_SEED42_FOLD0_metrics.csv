@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+WDBC_SA_direct_SA-08-TF_K3_SEED42_FOLD0,WDBC,SA,SA-08-TF,not_applicable,,,3,42,0,0.07868131868131872,direct,6,80.0,0.9473684210526315,0.9410628019323671,0.9485751719620046,0.9444805194805195,0.9860792662954471,301,1.6709727499983273

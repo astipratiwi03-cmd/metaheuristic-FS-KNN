@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+Leukemia_SA_MICC_CLUSTER_SA-05-TF_K1_SEED42_FOLD0,Leukemia,SA,SA-05-TF,not_applicable,,,1,42,0,0.08000000000000002,MICC_CLUSTER,200,96.11424130561493,0.9333333333333333,0.9166666666666667,0.95,0.9282296650717703,0.9500000000000001,109,0.09169208299135789

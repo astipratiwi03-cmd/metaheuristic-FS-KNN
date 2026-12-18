@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+WDBC_GA_direct_GA-11-ADAPTIVE_K11_SEED43_FOLD0,WDBC,GA,GA-11-ADAPTIVE,adaptive,0.7,0.01,11,43,0,0.06637362637362647,direct,6,80.0,0.9824561403508771,0.981329839502129,0.981329839502129,0.981329839502129,0.9945954798558794,460,1.7199496669927612

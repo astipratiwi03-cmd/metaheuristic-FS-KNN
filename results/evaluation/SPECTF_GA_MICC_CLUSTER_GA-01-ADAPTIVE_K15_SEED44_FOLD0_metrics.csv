@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_GA_MICC_CLUSTER_GA-01-ADAPTIVE_K15_SEED44_FOLD0,SPECTF,GA,GA-01-ADAPTIVE,adaptive,0.7,0.01,15,44,0,0.18784053156146174,MICC_CLUSTER,9,79.54545454545455,0.8333333333333334,0.7604166666666666,0.6585623678646935,0.6858435681965094,0.7653276955602537,440,0.5491226669983007

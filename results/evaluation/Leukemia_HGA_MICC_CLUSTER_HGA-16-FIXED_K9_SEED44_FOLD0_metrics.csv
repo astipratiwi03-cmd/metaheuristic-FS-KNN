@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+Leukemia_HGA_MICC_CLUSTER_HGA-16-FIXED_K9_SEED44_FOLD0,Leukemia,Hybrid_GA_SA,HGA-16-FIXED,fixed,0.9,0.01,9,44,0,0.040400000000000005,MICC_CLUSTER,101,98.03769185933552,0.9333333333333333,0.9166666666666667,0.95,0.9282296650717703,1.0,4740,5.656781958998181

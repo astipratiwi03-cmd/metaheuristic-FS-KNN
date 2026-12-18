@@ -1,2 +1,0 @@
-experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,n_evaluations,runtime_seconds
-Leukemia_GA_direct_GA-07-ADAPTIVE_K7_SEED45,Leukemia,GA,GA-07-ADAPTIVE,adaptive,0.7,0.01,7,45,0.13407939900265525,direct,2078,59.62696716533904,0.6666666666666666,0.5961538461538461,0.55,0.5341614906832298,1530,7.7978929999808315

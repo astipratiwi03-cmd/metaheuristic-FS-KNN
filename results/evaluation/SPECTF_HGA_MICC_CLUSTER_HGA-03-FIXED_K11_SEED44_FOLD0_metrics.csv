@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_HGA_MICC_CLUSTER_HGA-03-FIXED_K11_SEED44_FOLD0,SPECTF,Hybrid_GA_SA,HGA-03-FIXED,fixed,0.7,0.05,11,44,0,0.15346622369878182,MICC_CLUSTER,5,88.63636363636364,0.8148148148148148,0.7183673469387755,0.613107822410148,0.6331521739130435,0.8329809725158561,2360,2.5147394170053303

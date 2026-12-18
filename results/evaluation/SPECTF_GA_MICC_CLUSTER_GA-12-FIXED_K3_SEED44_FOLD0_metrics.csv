@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_GA_MICC_CLUSTER_GA-12-FIXED_K3_SEED44_FOLD0,SPECTF,GA,GA-12-FIXED,fixed,0.9,0.05,3,44,0,0.16349944629014385,MICC_CLUSTER,6,86.36363636363636,0.7037037037037037,0.5897435897435898,0.6109936575052854,0.5947467166979362,0.6088794926004228,780,1.0890065419953316

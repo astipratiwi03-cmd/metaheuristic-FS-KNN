@@ -1,2 +1,0 @@
-experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,n_evaluations,runtime_seconds
-SPECTF_HGA_direct_HGA-07-FIXED_K15_SEED46,SPECTF,Hybrid_GA_SA,HGA-07-FIXED,fixed,0.7,0.01,15,46,0.1228956228956229,direct,14,68.18181818181819,0.7222222222222222,0.5271739130434783,0.5211416490486258,0.5209934949733885,3540,6.837539291998837

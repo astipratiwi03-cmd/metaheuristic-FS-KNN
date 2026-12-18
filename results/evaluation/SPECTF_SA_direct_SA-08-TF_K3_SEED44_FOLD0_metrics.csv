@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_SA_direct_SA-08-TF_K3_SEED44_FOLD0,SPECTF,SA,SA-08-TF,not_applicable,,,3,44,0,0.21743481324876673,direct,14,68.18181818181819,0.7407407407407407,0.6004228329809725,0.6004228329809725,0.6004228329809725,0.6363636363636364,301,0.4326273329788819

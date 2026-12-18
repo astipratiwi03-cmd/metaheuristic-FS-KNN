@@ -11,7 +11,7 @@
   },
   "k": 9,
   "seed": 42,
-  "runtime_seconds": 0.3056054589978885,
+  "runtime_seconds": 0.7695899999816902,
   "scenario": "direct",
   "delta_scale": 10000.0,
   "micc_selected_indices": [
@@ -50,33 +50,25 @@
   "initialization": {
     "initialization": "random"
   },
-  "best_fitness": 0.07403508771929829,
-  "best_error": 0.01754385964912286,
+  "best_fitness": 0.0632234432234433,
+  "best_error": 0.03736263736263745,
   "n_evaluations": 89,
   "stop_reason": "final_temperature_reached",
   "iterations_completed": 88,
-  "n_selected": 9,
-  "best_mask": "100000010010100010000110000110",
+  "n_selected": 5,
+  "best_mask": "100010010000000000000100000010",
   "selected_feature_indices": [
     0,
+    4,
     7,
-    10,
-    12,
-    16,
     21,
-    22,
-    27,
     28
   ],
   "selected_feature_names": [
     "feature_1",
+    "feature_5",
     "feature_8",
-    "feature_11",
-    "feature_13",
-    "feature_17",
     "feature_22",
-    "feature_23",
-    "feature_28",
     "feature_29"
   ],
   "log_level": "full"

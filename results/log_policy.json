@@ -2,5 +2,8 @@
   "full_log_seeds": [
     42
   ],
+  "full_log_folds": [
+    0
+  ],
   "format": "csv.xz"
 }

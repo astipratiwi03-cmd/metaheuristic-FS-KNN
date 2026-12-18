@@ -1,0 +1,2 @@
+experiment_id,dataset,algorithm,config_id,probability_mode,pc_base,pm_base,k,seed,fold,fitness_validation,scenario,n_selected,feature_reduction_pct,accuracy,precision_macro,recall_macro,f1_macro,roc_auc,n_evaluations,runtime_seconds
+SPECTF_GA_direct_GA-01-FIXED_K3_SEED46_FOLD0,SPECTF,GA,GA-01-FIXED,fixed,0.7,0.01,3,46,0,0.15874559548978148,direct,6,86.36363636363636,0.7777777777777778,0.6444444444444444,0.6236786469344608,0.6318181818181818,0.6997885835095137,620,0.8302654169965535
