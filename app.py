@@ -4213,7 +4213,7 @@ def page_results():
             (BLUE, "chart", "Accuracy", f"{acc * 100:.1f}%", base_txt),
             (TURQ, "target", "F1-macro", f"{f1_:.3f}", f1_sub),
             (PINK, "compass", "ROC-AUC", f"{auc_}", auc_sub),
-            (PINK, "filter", "Features", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}%"),
+            (PINK, "filter", "Features", f"{nsel:.0f}", f"dari {n_orig:,} · reduksi {red:.1f}%"),
             (LAV, "clock", "Search time", f"{rt:.1f} s", f"Rata-rata {len(runs_match)} seed"),
         ], cols=6)
 
@@ -4243,7 +4243,7 @@ def page_results():
                                      textinfo="none", hovertemplate="%{label}: %{value} fitur<extra></extra>"))
             fig_d.add_annotation(text=f"<b style='font-size:30px;color:{INK}'>{n_sel_best}</b><br><span style='font-size:12px;color:{STEEL}'>dari {n_orig:,} fitur</span>",
                                  showarrow=False, x=.5, y=.5)
-            style_fig(fig_d, 340, "Berapa fitur yang tersisa?", f"Rata-rata {len(runs_match)} seed untuk konfigurasi terpilih.", legend=True)
+            style_fig(fig_d, 316, "Berapa fitur yang tersisa?", f"Rata-rata {len(runs_match)} seed untuk konfigurasi terpilih.", legend=True)
             plot(fig_d, key="res_donut")
 
         # Tabel fitur terpilih
