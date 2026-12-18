@@ -1726,15 +1726,16 @@ def callout(kind: str, title: str, text: str):
     html(f'<div class="callout {kind}"><div class="ci">{SVG[ic]}</div><div><b>{title}</b><span class="tx">{text}</span></div></div>')
 
 
-def kpi_row(items: list[tuple]):
-    """items: (warna, ikon, label, nilai, keterangan_html)"""
+def kpi_row(items: list[tuple], cols: int | None = None):
+    """items: (warna, ikon, label, nilai, keterangan_html); cols = jumlah kolom tetap (opsional)"""
     parts = []
     for c, ic, lbl, val, sub in items:
         parts.append(
             f'<div class="kpi" style="--c:{c};--bgc:{rgba(c, .1)}"><div class="kpi-top"><span class="ic">{SVG.get(ic, "")}</span>{lbl}</div>'
             f'<div class="kpi-v">{val}</div><div class="kpi-s">{sub}</div></div>'
         )
-    html(f'<div class="kpis">{"".join(parts)}</div>')
+    _st = f' style="grid-template-columns:repeat({cols},minmax(0,1fr))!important"' if cols else ""
+    html(f'<div class="kpis"{_st}>{"".join(parts)}</div>')
 
 
 def score_bars(items: list[tuple]) -> str:
@@ -3097,17 +3098,15 @@ def page_home():
     try:
         _bt2 = _best_per_method()
         _w2 = _bt2.sort_values(CRIT).groupby("dataset", as_index=False).head(1)
-        _bs2 = _best_by_scenario()
-        _lw = _bs2.loc[_bs2.groupby(["dataset", "scenario"])[CRIT].idxmin()]
-        _cnt = _lw["algorithm"].value_counts()
-        _top_alg = _cnt.index[0]
+        _ws2 = _win_summary()
+        _top_alg = _ws2['top']
         _bl = [_baseline_acc(r["dataset"], int(r["k"])) for _, r in _w2.iterrows()]
         _bl = [b for b in _bl if b is not None]
         _gain = (float(_w2["accuracy"].mean()) - sum(_bl) / len(_bl)) * 100 if len(_bl) == len(_w2) else None
         _rt = _bt2.groupby("algorithm")["runtime_seconds"].mean()
         _slow = (_rt["Hybrid_GA_SA"] / _rt["GA"]) if ("Hybrid_GA_SA" in _rt and "GA" in _rt and _rt["GA"] > 0) else None
         _t1 = (f'<div class="ans-t"><small>Fitness terendah</small><b>{ALG_SHORT[_top_alg]}</b>'
-               f'<p>fitness terendah pada {int(_cnt.iloc[0])} dari {len(_lw)} kombinasi dataset–skenario. Fitness memperhitungkan galat dan jumlah fitur, jadi akurasi tertinggi belum tentu pada metode ini.</p></div>')
+               f'<p>fitness terendah pada {_ws2["text"]}. Fitness memperhitungkan galat dan jumlah fitur, jadi akurasi tertinggi belum tentu pada metode ini.</p></div>')
         _t2 = (f'<div class="ans-t"><small>Fitur yang dibuang</small><b>{red:.0f}%</b>'
                f'<p>fitur dibuang rata-rata, dan akurasi test solusi terpilih rata-rata {top_acc:.1f}%'
                + (f' ({_gain:+.1f} poin dibanding KNN dengan semua fitur)' if _gain is not None else '') + '.</p></div>')
@@ -4153,6 +4152,7 @@ def _method_verdict_cards(ds: str):
                  f'<div class="vt" style="grid-column:1/-1"><small>Fitness validasi (makin kecil makin baik)</small><b>{r["fitness_validation"]:.4f}</b></div>'
                  f'<div class="vt"><small>Akurasi test</small><b>{r["accuracy"] * 100:.1f}%</b></div>'
                  f'<div class="vt"><small>F1-macro</small><b>{r["f1_macro"]:.3f}</b></div>'
+                 f'<div class="vt"><small>ROC-AUC</small><b>{_f3(r.get("roc_auc"))}</b></div>'
                  f'<div class="vt"><small>Fitur terpilih</small><b>{r["n_selected"]:.0f}</b></div>'
                  f'<div class="vt"><small>Waktu</small><b>{r["runtime_seconds"]:.1f} s</b></div></div>'
                  f'<div class="vbadges">{bd}</div></div>')
@@ -4195,12 +4195,19 @@ def page_results():
         base_txt = (f"KNN semua fitur: {base_acc * 100:.1f}% ({(acc - base_acc) * 100:+.1f} poin)" if base_acc is not None else "Baseline belum tersedia")
         if _sd_acc == _sd_acc:
             base_txt += f" · SD antar lipatan {_sd_acc * 100:.1f}"
+        fit_ = float(GM["fitness_validation"])
+        base_auc = _baseline_metric(DS, KVAL, "roc_auc")
+        base_f1 = _baseline_metric(DS, KVAL, "f1_macro")
+        auc_sub = "Skor KNN memisahkan kelas (0,5 = acak, 1 = sempurna)" + (f" · KNN semua fitur: {base_auc:.3f}" if base_auc is not None else "")
+        f1_sub = "Adil untuk kelas yang tidak seimbang" + (f" · KNN semua fitur: {base_f1:.3f}" if base_f1 is not None else "")
         kpi_row([
+            (AMBER, "award", "Fitness validation", f"{fit_:.4f}", "Makin kecil makin baik · 0,8 × galat + 0,2 × proporsi fitur"),
             (BLUE, "chart", "Test accuracy", f"{acc * 100:.1f}%", base_txt),
-            (TURQ, "target", "F1-macro", f"{f1_:.3f}", f"ROC-AUC {auc_} · adil untuk kelas yang tidak seimbang"),
-            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% · fitness validasi {float(GM['fitness_validation']):.4f}"),
+            (TURQ, "target", "F1-macro", f"{f1_:.3f}", f1_sub),
+            (PINK, "compass", "ROC-AUC", f"{auc_}", auc_sub),
+            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% dari semua fitur"),
             (LAV, "clock", "Search time", f"{rt:.1f} s", f"Rata-rata {len(runs_match)} seed"),
-        ])
+        ], cols=3)
 
         c1, c2 = st.columns([1.5, 1], gap="medium")
         with c1:
@@ -4937,6 +4944,40 @@ _KT_CSS = """<style>
 </style><div class="ktk" style="display:none"></div>"""
 
 
+def _id(x, nd=4):
+    return f"{x:.{nd}f}".replace(".", ",")
+
+
+def _join_id(items):
+    items = list(items)
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " dan " + items[-1]
+
+
+def _win_summary():
+    """Pemenang fitness per dataset (konfigurasi terbaik tiap metode, dari kedua skenario)."""
+    bt = _best_per_method()
+    low = bt.loc[bt.groupby("dataset")[CRIT].idxmin()]
+    cnt = low["algorithm"].value_counts()
+    top, n, nd = cnt.index[0], int(cnt.iloc[0]), len(low)
+    won = [d for d in DATASETS if d in set(low[low["algorithm"] == top]["dataset"])]
+    rest = []
+    for r in low[low["algorithm"] != top].itertuples():
+        gap = round(float(bt[(bt["dataset"] == r.dataset) & (bt["algorithm"] == top)][CRIT].min()), 4) - round(float(r.fitness_validation), 4)
+        rest.append((r.dataset, r.algorithm, gap))
+    parts = []
+    for d, a, gap in rest:
+        if gap < 0.002:
+            parts.append(f"praktis setara dengan {ALG_SHORT[a]} pada {d} (selisih {_id(gap)})")
+        else:
+            parts.append(f"{ALG_SHORT[a]} unggul pada {d} (selisih {_id(gap)})")
+    where = "semua dataset" if n == nd else _join_id(won)
+    text = f"{where}" + (", dan " + _join_id(parts) if parts and n < nd and rest and all(g < 0.002 for _, _, g in rest) else ("; " + _join_id(parts) if parts else ""))
+    hi = bt.loc[bt.groupby("dataset")["accuracy"].idxmax()]
+    return dict(bt=bt, low=low, top=top, n=n, nd=nd, won=won, text=text, hi=hi)
+
+
 def page_conclusion():
     html(_KT_CSS)
     page_header("Key Takeaways", "")
@@ -4962,21 +5003,24 @@ def page_conclusion():
     fit_alg = _mean_by(bt, CRIT, "algorithm")
     rt_alg = _mean_by(bt, "runtime_seconds", "algorithm")
     n_d = len(best_ds)
-    # Ringkasan per kombinasi dataset-skenario (sama dengan Tabel hasil seleksi fitur pada laporan).
+    # Pemenang ditentukan per dataset (konfigurasi terbaik tiap metode dari kedua skenario).
     _bs = _best_by_scenario()
-    _cmb = _bs.groupby(["dataset", "scenario"])
-    _low = _bs.loc[_cmb[CRIT].idxmin()]
-    _wins_sc = _low["algorithm"].value_counts()
-    top_sc, n_top_sc, n_cmb = _wins_sc.index[0], int(_wins_sc.iloc[0]), len(_low)
-    _exc = _low[_low["algorithm"] != top_sc]
-    exc_txt = (" (pengecualian: " + ", ".join(f"{ALG_SHORT[r.algorithm]} pada {r.dataset} skenario {r.scenario}" for r in _exc.itertuples()) + ")") if len(_exc) else ""
-    _hi = _bs.loc[_cmb["accuracy"].idxmax()]
-    _acc_w = _hi["algorithm"].value_counts()
-    top_acc = _acc_w.index[0]
-    _sel = _mean_by(_bs, "n_selected", "algorithm")
-    more_feat = top_acc != top_sc and _sel[top_acc] >= _sel.max()
-    fit_note = ("Fitness = 0,8 × galat klasifikasi + 0,2 × proporsi fitur terpilih, sehingga fitness terendah belum tentu berarti akurasi atau metrik lain yang tertinggi"
-                + (f". Akurasi tertinggi justru paling sering diraih <b>{ALG_SHORT[top_acc]}</b> ({int(_acc_w.iloc[0])} dari {n_cmb}), tetapi dengan jumlah fitur terpilih yang lebih banyak." if more_feat else "."))
+    _ws = _win_summary()
+    top_sc, n_top_sc, n_cmb, win_txt = _ws["top"], _ws["n"], _ws["nd"], _ws["text"]
+    _hi, _low = _ws["hi"], _ws["low"]
+    _mism = [d for d in DATASETS if d in set(_hi["dataset"]) and
+             _hi[_hi["dataset"] == d]["algorithm"].iloc[0] != _low[_low["dataset"] == d]["algorithm"].iloc[0]]
+    fit_note = "Fitness = 0,8 × galat klasifikasi + 0,2 × proporsi fitur terpilih, sehingga fitness terendah belum tentu berarti akurasi atau metrik lain yang tertinggi."
+    if _mism:
+        _a = _hi[_hi["dataset"].isin(_mism)]
+        _al = _a["algorithm"].value_counts().index[0]
+        _ds_a = [d for d in _mism if _hi[_hi["dataset"] == d]["algorithm"].iloc[0] == _al]
+        _big = max(_ds_a, key=lambda d: DATASET_INFO[d]["features"])
+        _n1 = float(_hi[_hi["dataset"] == _big]["n_selected"].iloc[0]); _n2 = float(_low[_low["dataset"] == _big]["n_selected"].iloc[0])
+        if _n1 > _n2:
+            fit_note += (f" <b>{ALG_SHORT[_al]}</b> meraih akurasi tertinggi pada {_join_id(_ds_a)}, tetapi dengan fitur terpilih yang lebih banyak "
+                         f"({_big} {_n1:.0f} vs {_n2:.0f} fitur).")
+    exc_txt = ""
 
     if d_mean is None:
         acc_txt = "Akurasi dibandingkan KNN dengan semua fitur akan muncul setelah baseline dijalankan."
@@ -4997,11 +5041,11 @@ def page_conclusion():
     # ── Hero ──
     html(f'<div class="khero"><div class="khl"><span class="ey">The Short Version</span>'
          f'<h1>Seleksi fitur membuang rata-rata <em>{mean_red:.0f}%</em> fitur dengan akurasi yang tetap terjaga.</h1>'
-         f'<p>{acc_txt} <b>{ALG_NAME[top_sc]}</b> mencapai fitness terendah pada {n_top_sc} dari {n_cmb} kombinasi dataset–skenario. '
+         f'<p>{acc_txt} <b>{ALG_NAME[top_sc]}</b> mencapai fitness terendah pada {win_txt}. '
          f'Karena fitness menggabungkan galat klasifikasi dan jumlah fitur, metode dengan fitness terendah belum tentu punya akurasi atau metrik lain yang tertinggi.</p></div>'
          f'<div class="khr"><div class="kst"><b>{mean_red:.0f}%</b><span>fitur dibuang</span></div>'
          f'<div class="kst"><b>{acc_chip[0]}</b><span>{acc_chip[1]}</span></div>'
-         f'<div class="kst"><b>{n_top_sc}/{n_cmb}</b><span>fitness terendah: {ALG_SHORT[top_sc]}</span></div></div></div>')
+         f'<div class="kst"><b>{n_top_sc}/{n_cmb}</b><span>dataset fitness terendah: {ALG_SHORT[top_sc]}</span></div></div></div>')
 
     # ── Key findings (grid, tinggi sama) ──
     cards = []
@@ -5009,7 +5053,7 @@ def page_conclusion():
                         "Pada solusi terbaik tiap dataset, sebagian besar fitur ternyata tidak diperlukan. " + acc_txt, tone="dark"))
     fa = ", ".join(f"{ALG_SHORT[a]} {fit_alg[a]:.4f}" for a in ALG_KEYS if a in fit_alg.index)
     cards.append(_kcard(2, "Metode", ALG_SHORT[top_sc], "", "Best method by fitness",
-                        f"Fitness validasi terendah pada <b>{n_top_sc} dari {n_cmb}</b> kombinasi dataset–skenario{exc_txt}. Rata-rata fitness konfigurasi terbaik (makin kecil makin baik): {fa}. {fit_note}"))
+                        f"Fitness validasi terendah pada <b>{win_txt}</b>. Rata-rata fitness konfigurasi terbaik (makin kecil makin baik): {fa}. {fit_note}"))
     if {"Hybrid_GA_SA", "GA", "SA"} <= set(rt_alg.index):
         r1 = rt_alg["Hybrid_GA_SA"] / max(rt_alg["GA"], 1e-9)
         r2 = rt_alg["Hybrid_GA_SA"] / max(rt_alg["SA"], 1e-9)
@@ -5141,7 +5185,7 @@ def page_conclusion():
     low_alg = min(fit_alg.index, key=lambda a: fit_alg[a])
     nuance = ""
     if low_alg != top_sc:
-        nuance = (f" Catatan: <b>{ALG_SHORT[top_sc]}</b> paling sering memiliki fitness terendah ({n_top_sc} dari {n_cmb} kombinasi dataset–skenario), "
+        nuance = (f" Catatan: <b>{ALG_SHORT[top_sc]}</b> memiliki fitness terendah pada {n_top_sc} dari {n_cmb} dataset, "
                   "jadi selisih keduanya kecil dan bergantung dataset.")
     big_d = max(DATASETS, key=lambda d: DATASET_INFO[d]["features"])
     sa_ = _bs[_bs["dataset"] == big_d].groupby("scenario")["accuracy"].mean()
