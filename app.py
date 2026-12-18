@@ -128,6 +128,7 @@ METRIC_LABEL = {
     "precision_macro": "Precision (macro)",
     "recall_macro": "Recall (macro)",
     "f1_macro": "F1-macro test",
+    "roc_auc": "ROC-AUC test",
     "n_selected": "Fitur terpilih",
     "feature_reduction_pct": "Reduksi fitur (%)",
     "runtime_seconds": "Waktu (detik)",
@@ -306,7 +307,7 @@ DATASET_INFO = {
         classes={"0": "Normal", "1": "Abnormal"},
         class_code_map={0: "Normal", 1: "Abnormal"},
         alias={f"feature_{j}": f"ROI {(j + 1) // 2} ({'Rest' if j % 2 else 'Stress'})" for j in range(1, 45)},
-        note_extra="Uses corrected SPECTF.test per DonorNote.txt, merged (267 samples) for consistent stratified 80:20 splitting.",
+        note_extra="Uses corrected SPECTF.test per DonorNote.txt, merged (267 samples) for consistent stratified cross-validation.",
     ),
     "Leukemia": dict(
         title="Leukemia Microarray (Leukaemiamattest)",
@@ -902,7 +903,7 @@ div[class*="st-key-nextstep"] [data-testid="stHorizontalBlock"]{align-items:cent
 .qh b{font-size:1.15rem;font-weight:500;color:var(--ink);margin-right:.7rem}
 .qh span{font-size:.9rem;color:var(--muted);font-weight:500}
 .qh em{font-style:normal;font-size:.8rem;font-weight:500;color:var(--act);background:#F1EAFF;border-radius:999px;padding:.2rem .7rem}
-.qr{display:grid;grid-template-columns:1.25fr 1.15fr 1.15fr .9fr 1.1fr .7fr;gap:.9rem;align-items:center;padding:.62rem .75rem;border-radius:12px;font-size:.93rem;color:var(--body)}
+.qr{display:grid;grid-template-columns:1.2fr 1.25fr 1.05fr 1.05fr .85fr 1.05fr .65fr;gap:.8rem;align-items:center;padding:.62rem .75rem;border-radius:12px;font-size:.93rem;color:var(--body)}
 .qr+.qr{margin-top:.2rem}
 .qhd{font-size:.76rem;font-weight:500;color:var(--muted);padding-top:.1rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);border-radius:0;margin-bottom:.3rem}
 .qr.base{background:#F8F5F1}
@@ -913,6 +914,7 @@ div[class*="st-key-nextstep"] [data-testid="stHorizontalBlock"]{align-items:cent
 .qdot{width:11px;height:11px;border-radius:50%;flex:none}
 .qwin{font-style:normal;display:inline-block;margin-left:.45rem;font-size:.72rem;font-weight:500;color:#fff;background:var(--act);border-radius:999px;padding:.1rem .55rem;white-space:nowrap;vertical-align:middle}
 .qv b{color:var(--ink);font-weight:500}
+.sdv{font-size:.74rem;color:#6B7280;font-weight:500;margin-left:.1rem}
 .qv i{display:block;height:6px;border-radius:99px;background:#EFEAE3;margin-top:.3rem;overflow:hidden}
 .qv u{display:block;height:100%;border-radius:99px;text-decoration:none}
 .qs b{color:var(--ink);font-weight:500}
@@ -1371,6 +1373,12 @@ div[class*="st-key-route_"]:not([class*="route_btn"]){border-radius:var(--r-md);
 .fdot{box-shadow:none}
 .tag-on{background:var(--color-lavender-mist);color:var(--ink)}
 .cfgchip,.qh em{background:var(--color-lavender-mist);color:var(--ink)}
+.qh em{background:#F4F1EC;color:var(--body)}
+.qr.win{background:#F6F3EE}
+.qwin{background:transparent;color:var(--ink);padding:0;margin-left:.5rem;font-weight:600}
+.qv i{height:5px}
+.qr.base{background:transparent;color:var(--muted)}
+.qr.base .qm b,.qr.base .qv b,.qr.base .qs b{color:var(--muted)}
 .kc .kn{background:var(--color-lavender-mist);color:var(--ink)}
 .rt-n,.fl .n,.eyebrow{color:var(--ink)}
 .lock{background:var(--color-sand-wash)}
@@ -1829,6 +1837,25 @@ def load_summary() -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
+def load_fold_sd() -> pd.DataFrame:
+    """Simpangan baku antar lipatan luar (rata-rata lintas seed per lipatan) untuk tiap konfigurasi."""
+    p = RESULTS / "experiment_summary_by_fold.csv"
+    if not p.exists():
+        return pd.DataFrame()
+    want = ["dataset", "scenario", "algorithm", "config_id", "k", "fold", "seed", "accuracy", "f1_macro", "roc_auc"]
+    df = pd.read_csv(p, usecols=lambda c: c in want)
+    if "fold" not in df.columns:
+        return pd.DataFrame()
+    df["k"] = df["k"].astype(int)
+    keys = ["dataset", "scenario", "algorithm", "config_id", "k"]
+    df = df.drop_duplicates(keys + ["fold", "seed"])
+    mets = [c for c in ["accuracy", "f1_macro", "roc_auc"] if c in df.columns]
+    pf = df.groupby(keys + ["fold"], as_index=False)[mets].mean()
+    sd = pf.groupby(keys, as_index=False)[mets].std(ddof=1)
+    return sd.rename(columns={c: f"{c}_fsd" for c in mets})
+
+
+@st.cache_data(show_spinner=False)
 def load_groups(df: pd.DataFrame) -> pd.DataFrame:
     keys = ["dataset", "scenario", "algorithm", "config_id", "k"]
     num = [c for c in METRIC_LABEL if c in df.columns]
@@ -1836,7 +1863,11 @@ def load_groups(df: pd.DataFrame) -> pd.DataFrame:
     agg["seed"] = "count"
     g = df.groupby(keys, as_index=False).agg(agg).rename(columns={"seed": "n_seeds"})
     sd = df.groupby(keys, as_index=False)[num].std().rename(columns={c: f"{c}_sd" for c in num})
-    return g.merge(sd, on=keys, how="left").merge(PARAMS, on=["algorithm", "config_id"], how="left")
+    out = g.merge(sd, on=keys, how="left").merge(PARAMS, on=["algorithm", "config_id"], how="left")
+    fs = load_fold_sd()
+    if not fs.empty:
+        out = out.merge(fs, on=keys, how="left")
+    return out
 
 
 def best_row(df: pd.DataFrame):
@@ -2127,7 +2158,9 @@ SUMM = load_summary()
 GROUPS = load_groups(SUMM)
 DATASETS = [d for d in DATASET_ORDER if d in SUMM["dataset"].unique()]
 PARAMS_BY_ID = PARAMS.drop_duplicates("config_id").set_index("config_id")
-N_RUNS = len(SUMM)
+N_COMBOS = len(SUMM)
+N_FOLDS = int(SUMM["n_folds"].mode().iloc[0]) if "n_folds" in SUMM.columns else 1
+N_RUNS = N_COMBOS * N_FOLDS
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Navigasi
@@ -2270,7 +2303,7 @@ with st.sidebar:
     with st.container(key="sbfoot"):  # layout saja: menempelkan blok ini ke dasar sidebar lewat CSS
         html('<div class="sb-lbl">At a glance</div>')
         html(f'<div class="small" style="line-height:1.7"><b style="color:{INK}">{N_RUNS:,}</b> run eksperimen<br>'
-             f'<b style="color:{INK}">{len(DATASETS)}</b> dataset · <b style="color:{INK}">3</b> metode · <b style="color:{INK}">5</b> seed</div>')
+             f'<b style="color:{INK}">{len(DATASETS)}</b> dataset · <b style="color:{INK}">3</b> metode · <b style="color:{INK}">5</b> seed · <b style="color:{INK}">{N_FOLDS}</b> lipatan</div>')
         with st.expander("Glossary"):
             html(
                 f'<div style="font-size:.88rem;line-height:1.65;color:{BODY}">'
@@ -2282,7 +2315,8 @@ with st.sidebar:
                 '<b>Temperature</b>: pada SA, seberapa berani menerima solusi yang lebih buruk.<br>'
                 '<b>KNN</b>: menebak kelas dari k data paling mirip.<br>'
                 '<b>MICC</b>: filter awal yang menjaga fitur relevan dan tidak duplikat.<br>'
-                '<b>Seed</b>: angka awal pengacak. 5 seed berarti tiap eksperimen diulang 5 kali.'
+                '<b>Seed</b>: angka awal pengacak. 5 seed berarti tiap eksperimen diulang 5 kali.<br>'
+                '<b>Validasi silang</b>: data dibagi 5 lipatan. Tiap lipatan sekali menjadi data uji, lalu hasilnya dirata-ratakan.'
                 '</div>')
 
 
@@ -2532,7 +2566,7 @@ def _sa_table(sa: pd.DataFrame, it: int):
                      res, f"{float(r.best_fitness_so_far):.4f}"])
     n_acc = sum(1 for r in sa.itertuples(index=False) if str(r.accepted).lower() == "true")
     html(f'<div class="card"><div class="card-h"><h3>Ringkasan semua iterasi</h3><span>baris menyala = iterasi dilihat · {n_acc} dari {len(sa)} diterima</span></div>'
-         + _tbl(["Iter", "Suhu T", "Bit", "Δ fitness", "Peluang P", "Angka acak r", "Hasil", "Terbaik"], rows, cur)
+         + _tbl(["Iter", "Suhu T", "Bit dibalik", "Δ fitness", "Peluang P", "Angka acak r", "Hasil", "Terbaik"], rows, cur)
          + '<p class="rtn">Δ negatif = tetangga lebih baik, langsung diterima. Kalau lebih buruk, diterima hanya bila r &lt; P (peluang Metropolis).</p></div>')
 
 
@@ -3000,6 +3034,24 @@ def _baseline_metric(ds: str, k: int, col: str) -> float | None:
     return float(b[col].mean()) if not b.empty else None
 
 
+def _sd_span(v, scale: float = 100.0, dec: int = 1) -> str:
+    try:
+        v = float(v)
+    except Exception:
+        return ""
+    if v != v:
+        return ""
+    return f' <span class="sdv">± {v * scale:.{dec}f}</span>'
+
+
+def _f3(v) -> str:
+    try:
+        v = float(v)
+    except Exception:
+        return "—"
+    return "—" if v != v else f"{v:.3f}"
+
+
 def page_home():
     render_journey()
     n_ds = len(DATASETS)
@@ -3027,7 +3079,7 @@ def page_home():
         f'<p>Lihat bagaimana <b>Genetic Algorithm</b>, <b>Simulated Annealing</b>, dan <b>Hybrid GA–SA</b> memilih subset fitur terbaik '
         f'untuk klasifikasi KNN pada data medis. Semua angka berasal dari eksperimen sungguhan.</p>'
         f'<div class="hero-stats"><div><b>{n_ds}</b><span>datasets</span></div><div><b>3</b><span>methods</span></div>'
-        f'<div><b>{N_RUNS:,}</b><span>experiment runs</span></div><div><b>5</b><span>seeds each</span></div></div></div>'
+        f'<div><b>{N_RUNS:,}</b><span>experiment runs</span></div><div><b>5</b><span>seeds × 5 folds</span></div></div></div>'
         f'<div class="hr">'
         f'<div class="fc ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1">'
         f'<stop offset="0" stop-color="#8E6BE0"/><stop offset=".5" stop-color="#030712"/><stop offset="1" stop-color="#2A8FA8"/></linearGradient></defs>'
@@ -3045,16 +3097,17 @@ def page_home():
     try:
         _bt2 = _best_per_method()
         _w2 = _bt2.sort_values(CRIT).groupby("dataset", as_index=False).head(1)
-        _cnt = _w2["algorithm"].value_counts()
+        _bs2 = _best_by_scenario()
+        _lw = _bs2.loc[_bs2.groupby(["dataset", "scenario"])[CRIT].idxmin()]
+        _cnt = _lw["algorithm"].value_counts()
         _top_alg = _cnt.index[0]
-        _per = " · ".join(f"{r['dataset']}: {ALG_SHORT[r['algorithm']]}" for _, r in _w2.iterrows())
         _bl = [_baseline_acc(r["dataset"], int(r["k"])) for _, r in _w2.iterrows()]
         _bl = [b for b in _bl if b is not None]
         _gain = (float(_w2["accuracy"].mean()) - sum(_bl) / len(_bl)) * 100 if len(_bl) == len(_w2) else None
         _rt = _bt2.groupby("algorithm")["runtime_seconds"].mean()
         _slow = (_rt["Hybrid_GA_SA"] / _rt["GA"]) if ("Hybrid_GA_SA" in _rt and "GA" in _rt and _rt["GA"] > 0) else None
-        _t1 = (f'<div class="ans-t"><small>Metode terbaik</small><b>{ALG_SHORT[_top_alg]}</b>'
-               f'<p>terpilih di {int(_cnt.iloc[0])} dari {len(_w2)} dataset ({_per}). Hasilnya bergantung pada dataset.</p></div>')
+        _t1 = (f'<div class="ans-t"><small>Fitness terendah</small><b>{ALG_SHORT[_top_alg]}</b>'
+               f'<p>fitness terendah pada {int(_cnt.iloc[0])} dari {len(_lw)} kombinasi dataset–skenario. Fitness memperhitungkan galat dan jumlah fitur, jadi akurasi tertinggi belum tentu pada metode ini.</p></div>')
         _t2 = (f'<div class="ans-t"><small>Fitur yang dibuang</small><b>{red:.0f}%</b>'
                f'<p>fitur dibuang rata-rata, dan akurasi test solusi terpilih rata-rata {top_acc:.1f}%'
                + (f' ({_gain:+.1f} poin dibanding KNN dengan semua fitur)' if _gain is not None else '') + '.</p></div>')
@@ -3092,8 +3145,8 @@ def page_home():
         ("Kromosom / mask", "Daftar centang 0 dan 1. Angka 1 berarti fitur dipakai, 0 berarti dibuang."),
         ("Fitness", "Skor kualitas satu solusi. Makin <b>kecil</b> makin bagus (0,8 × error + 0,2 × porsi fitur)."),
         ("MICC", "Singkatan dari <i>Mutually Informed Correlation Coefficient</i>. Saringan awal: tiap fitur diberi skor, lalu hanya yang teratas diteruskan ke pencarian."),
-        ("Validation vs test", "Validation dipakai untuk memilih solusi saat mencari. Test disimpan dan dipakai sekali di akhir."),
-        ("F1-macro", "Rata-rata skor F1 tiap kelas, jadi tetap adil walau jumlah tiap kelas tidak seimbang."),
+        ("Validasi vs uji", "Validasi silang di dalam data latih (5 lipatan) dipakai memilih solusi saat mencari. Lipatan uji luar disimpan dan dipakai sekali di akhir, lalu 5 lipatan dirata-ratakan."),
+        ("F1-macro dan ROC-AUC", "F1-macro: rata-rata F1 tiap kelas, adil walau kelas tidak seimbang. ROC-AUC: seberapa baik skor KNN memisahkan dua kelas (0,5 = acak, 1 = sempurna)."),
         ("k (tetangga)", "Berapa tetangga terdekat yang dilihat KNN sebelum memutuskan kelas."),
         ("Seed", "Angka awal pengacak. Hasil metode ini bisa berbeda tiap seed, jadi tiap kombinasi diulang dengan 5 seed."),
         ("Wrapper", "Menilai satu subset fitur dengan benar-benar melatih model KNN-nya, lalu melihat hasilnya."),
@@ -3104,16 +3157,16 @@ def page_home():
         _ns = SUMM["scenario"].nunique(); _nk = SUMM["k"].nunique(); _nsd = SUMM["seed"].nunique()
         _cfg = SUMM.groupby("algorithm")["config_id"].nunique()
         _cfg_sum = int(_cfg.sum())
-        if n_ds * _ns * _nk * _nsd * _cfg_sum == N_RUNS:
+        if n_ds * _ns * _nk * _nsd * _cfg_sum == N_COMBOS:
             _eq = (f'<span class="eq-c"><b>{n_ds}</b>dataset</span><i>×</i><span class="eq-c"><b>{_ns}</b>skenario fitur</span><i>×</i>'
                    f'<span class="eq-c"><b>{_nk}</b>nilai k</span><i>×</i>'
                    f'<span class="eq-c"><b>{_cfg_sum}</b>konfigurasi ({_cfg.get("GA", 0)} GA + {_cfg.get("SA", 0)} SA + {_cfg.get("Hybrid_GA_SA", 0)} Hybrid)</span><i>×</i>'
-                   f'<span class="eq-c"><b>{_nsd}</b>seed</span><i>=</i><span class="eq-c tot"><b>{N_RUNS:,}</b>run</span>')
+                   f'<span class="eq-c"><b>{_nsd}</b>seed</span><i>×</i><span class="eq-c"><b>{N_FOLDS}</b>lipatan uji</span><i>=</i><span class="eq-c tot"><b>{N_RUNS:,}</b>run</span>')
             section("Kenapa Ada Ribuan Run?", "Setiap metode punya banyak pengaturan, dan hasilnya acak. Supaya adil, semua kombinasi dicoba dan diulang.")
             html(f'<div class="card"><div class="eq-row">{_eq}</div>'
                  f'<p class="rtn" style="margin-top:.8rem!important">Skenario fitur = mencari di semua fitur atau setelah disaring MICC. '
                  f'Konfigurasi = kombinasi parameter tiap metode (populasi, peluang crossover, suhu, dan sebagainya). '
-                 f'Pengulangan dengan {_nsd} seed memastikan hasil bukan kebetulan satu kali acak.</p></div>')
+                 f'Pengulangan dengan {_nsd} seed dan {N_FOLDS} lipatan uji (validasi silang) memastikan hasil bukan kebetulan satu split atau satu kali acak.</p></div>')
     except Exception:
         pass
 
@@ -3134,7 +3187,7 @@ def page_home():
                     html(f'<span class="rt-n">{num}</span><div class="rt-t">{t}</div><div class="rt-d">{d}</div>')
                     st.button("Open →", key=f"route_btn_{row_i * 3 + j_}", width="stretch", on_click=_set_state, args=("nav", pg))
 
-    section("Quick Results", "Hasil terbaik tiap metode pada tiap dataset. Dipilih dari fitness validasi, lalu diuji pada test set yang terpisah.")
+    section("Quick Results", "Hasil terbaik tiap metode pada tiap dataset. Dipilih dari fitness validasi, lalu diuji pada lipatan uji yang terpisah (rata-rata dan simpangan baku 5 lipatan).")
     bt = _best_per_method()
     if not bt.empty:
         blocks = []
@@ -3146,28 +3199,32 @@ def page_home():
             win_fit = sub["fitness_validation"].min()
             base = _baseline_acc(d, int(sub.iloc[0]["k"]))
             base_f1 = _baseline_metric(d, int(sub.iloc[0]["k"]), "f1_macro")
+            base_auc = _baseline_metric(d, int(sub.iloc[0]["k"]), "roc_auc")
+            base_sd = _baseline_metric(d, int(sub.iloc[0]["k"]), "accuracy_sd")
             rws = []
             if base is not None:
                 rws.append(
-                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#C7CCDA"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
-                    f'<div class="qv"><b>{base * 100:.1f}%</b><i><u style="width:{base * 100:.0f}%;background:#C7CCDA"></u></i></div>'
-                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#C7CCDA"></u></i></div>'
+                    f'<div class="qr base"><div class="qm"><span class="qdot" style="background:#C4BDB2"></span><div><b>KNN semua fitur</b><small>pembanding</small></div></div>'
+                    f'<div class="qv"><b>{base * 100:.1f}%</b>{_sd_span(base_sd)}<i><u style="width:{base * 100:.0f}%;background:#C4BDB2"></u></i></div>'
+                    f'<div class="qv"><b>{("%.3f" % base_f1) if base_f1 is not None else "—"}</b><i><u style="width:{(base_f1 or 0) * 100:.0f}%;background:#C4BDB2"></u></i></div>'
+                    f'<div class="qv"><b>{("%.3f" % base_auc) if base_auc is not None else "—"}</b><i><u style="width:{(base_auc or 0) * 100:.0f}%;background:#C4BDB2"></u></i></div>'
                     f'<div class="qs">—</div><div class="qs"><b>{n_orig:,}</b> dari {n_orig:,}<small>0% dibuang</small></div><div class="qs">—</div></div>')
             for _, r in sub.iterrows():
                 a = r["algorithm"]
                 win = abs(r["fitness_validation"] - win_fit) < 1e-12
                 tag = '<em class="qwin">★ terpilih</em>' if win else ""
-                c = ALG_COLOR[a]
+                c = "#030712" if win else "#B9B2A8"
                 rws.append(
                     f'<div class="qr{" win" if win else ""}"><div class="qm"><span class="qdot" style="background:{c}"></span><div><b>{ALG_SHORT[a]}</b>{tag}</div></div>'
-                    f'<div class="qv"><b>{r["accuracy"] * 100:.1f}%</b><i><u style="width:{r["accuracy"] * 100:.0f}%;background:{c}"></u></i></div>'
+                    f'<div class="qv"><b>{r["accuracy"] * 100:.1f}%</b>{_sd_span(r.get("accuracy_fsd"))}<i><u style="width:{r["accuracy"] * 100:.0f}%;background:{c}"></u></i></div>'
                     f'<div class="qv"><b>{r["f1_macro"]:.3f}</b><i><u style="width:{r["f1_macro"] * 100:.0f}%;background:{c}"></u></i></div>'
+                    f'<div class="qv"><b>{_f3(r.get("roc_auc"))}</b><i><u style="width:{(r.get("roc_auc") or 0) * 100:.0f}%;background:{c}"></u></i></div>'
                     f'<div class="qs"><b>{r["fitness_validation"]:.4f}</b></div>'
                     f'<div class="qs"><b>{r["n_selected"]:.0f}</b> dari {n_orig:,}<small>{r["feature_reduction_pct"]:.1f}% dibuang</small></div>'
                     f'<div class="qs"><b>{r["runtime_seconds"]:.1f} s</b></div></div>')
             blocks.append(
                 f'<div class="qcard"><div class="qh"><div><b>{d}</b><span>{DS_EMOJI_FREE_TAG[d]}</span></div><em>{n_orig:,} fitur</em></div>'
-                '<div class="qr qhd"><div>Metode</div><div>Akurasi test</div><div>F1-macro test</div><div>Fitness validasi</div><div>Fitur dipakai</div><div>Waktu</div></div>'
+                '<div class="qr qhd"><div>Metode</div><div>Akurasi test</div><div>F1-macro test</div><div>ROC-AUC test</div><div>Fitness validasi</div><div>Fitur dipakai</div><div>Waktu</div></div>'
                 + "".join(rws) + '</div>')
         html('<div class="qwrap">' + "".join(blocks) + '</div>')
         _ex = ""
@@ -3185,7 +3242,7 @@ def page_home():
         html('<div class="card"><div class="card-h"><h3>Kenapa yang Terpilih Belum Tentu Akurasi Tertinggi?</h3><span>cara membaca tabel di atas</span></div>'
              '<div class="why3"><div><b>1</b><p>Pemenang dipilih dari <b>fitness validasi</b>, bukan dari akurasi test. Fitness makin <b>kecil</b> makin baik, kebalikan dari akurasi.</p></div>'
              '<div><b>2</b><p>Fitness menghargai <b>akurasi sekaligus fitur yang sedikit</b>. Akurasi sama dengan fitur lebih sedikit akan menang.</p></div>'
-             '<div><b>3</b><p>Kolom akurasi dan F1-macro adalah skor di <b>test set</b>, yang baru dipakai di akhir. Karena itu bisa sedikit berbeda dari urutan fitness. F1-macro merata-ratakan F1 tiap kelas.</p></div></div>'
+             '<div><b>3</b><p>Kolom akurasi, F1-macro, dan ROC-AUC adalah skor di <b>lipatan uji</b> (rata-rata 5 lipatan, ± simpangan baku), yang baru dipakai di akhir. Selisih yang lebih kecil dari simpangan baku sebaiknya dibaca sebagai hasil yang setara.</p></div></div>'
              + _ex + '</div>')
 
     section("Quick Tips")
@@ -3296,20 +3353,27 @@ def page_data():
     page_header("Meet the Data",
                 "Kita memakai tiga dataset medis yang ukurannya sangat berbeda. Sebelum menyeleksi fitur, kenali dulu isi datanya: apa yang diukur, apa yang ditebak, dan apa arti tiap kolomnya.")
     dataset_picker("dspage")
+    html("""<style>
+.dsfit{box-sizing:border-box;min-height:450px;margin-bottom:0!important;display:flex;flex-direction:column;justify-content:center}
+.dsfit .kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:.5rem!important}
+[data-testid="stMain"]:has(.dsfit) [data-testid="stTabs"]{margin-top:1.1rem}
+[data-testid="stMain"]:has(.dsfit) [role="tabpanel"]{padding-top:.2rem!important}
+[data-testid="stMain"]:has(.dsfit) [role="tabpanel"] .sec-h{margin:.9rem 0 .6rem!important}
+</style>""")
     info, meta = DATASET_INFO[DS], DS_META[DS]
     ratio = info["features"] / info["samples"]
     left, right = st.columns([1.2, 1], gap="medium")
     with left:
-        html(f'<div class="illu">{ILLU[DS]()}<div class="small" style="margin-top:.4rem">{info["img_caption"]}</div></div>')
+        html(f'<div class="illu dsfit">{ILLU[DS]()}<div class="small" style="margin-top:.4rem">{info["img_caption"]}</div></div>')
     with right:
         html(
-            f'<div class="card"><div class="card-h"><h3 style="font-size:1.3rem">{info["title"]}</h3><span>{info["short_tag"]}</span></div>'
+            f'<div class="card dsfit"><div class="card-h"><h3 style="font-size:1.3rem">{info["title"]}</h3><span>{info["short_tag"]}</span></div>'
             f'<p style="font-size:1.02rem;color:{INK};font-weight:500">{meta["one_liner"]}</p>'
-            f'<div class="kpis" style="grid-template-columns:repeat(2,1fr);margin:.8rem 0 .6rem">'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Sampel</div><div class="kpi-v" style="font-size:1.45rem">{info["samples"]:,}</div></div>'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Fitur</div><div class="kpi-v" style="font-size:1.45rem">{info["features"]:,}</div></div>'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Kelas</div><div class="kpi-v" style="font-size:1.45rem">{info["n_classes"]}</div></div>'
-            f'<div class="kpi" style="--c:{meta["color"]};padding:.7rem .85rem"><div class="kpi-top">Fitur per sampel</div><div class="kpi-v" style="font-size:1.45rem">{ratio:.2f}</div></div></div>'
+            f'<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin:.7rem 0 .6rem">'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Sampel</div><div class="kpi-v" style="font-size:1.3rem">{info["samples"]:,}</div></div>'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Fitur</div><div class="kpi-v" style="font-size:1.3rem">{info["features"]:,}</div></div>'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Kelas</div><div class="kpi-v" style="font-size:1.3rem">{info["n_classes"]}</div></div>'
+            f'<div class="kpi" style="--c:{meta["color"]};padding:.55rem .7rem"><div class="kpi-top">Fitur per sampel</div><div class="kpi-v" style="font-size:1.3rem">{ratio:.2f}</div></div></div>'
             f'<div class="small"><b>{meta["row"]}.</b> {meta["cols"]}.</div>'
             f'<div class="small" style="margin-top:.35rem"><b>Kelas:</b> {info["class_summary"]}</div></div>'
         )
@@ -3601,7 +3665,7 @@ def _knn_playground():
                              marker=dict(symbol="star", size=26, color=star_col, line=dict(width=2, color=INK))))
     fig.update_xaxes(range=[0, 10], title="Fitur 1 (misalnya ukuran sel)", showgrid=True, gridcolor="#F1F3F8", zeroline=False)
     fig.update_yaxes(range=[0, 10], title="Fitur 2 (misalnya kekasaran tepi)", scaleanchor="x", scaleratio=1)
-    style_fig(fig, 520, "Playground KNN", "Geser posisi bintang, ubah k, dan pindah antar langkah untuk melihat KNN berpikir.")
+    style_fig(fig, 400, "Playground KNN", "Geser bintang, ubah k, dan pindah antar langkah.")
 
     left, right = st.columns([1.5, 1], gap="medium")
     with left:
@@ -3638,7 +3702,7 @@ def _knn_playground():
                     f'<div class="tcard win" style="margin:.8rem 0"><div class="tmeta">Prediksi KNN (k = {k})</div><div class="tfit" style="color:{TOY_COL[pred]}">{TOY_NAMES[pred]}</div></div>'
                     f'<div class="small">{insight}</div>')
             head = "Langkah ④: voting"
-        html(f'<div class="card" style="min-height:520px"><div class="card-h"><h3>{head}</h3></div>{body}</div>')
+        html(f'<div class="card" style="min-height:400px"><div class="card-h"><h3>{head}</h3></div>{body}</div>')
 
 
 @st.cache_data(show_spinner=False)
@@ -3706,9 +3770,8 @@ def _knn_real():
     cmap = DATASET_INFO[DS]["class_code_map"]
     cls_vals = sorted(np.unique(ytr).tolist())
     cls_col_map = {c: CLASS_COLORS[i % 5] for i, c in enumerate(cls_vals)}
-    callout("info", f"Memakai fitur hasil eksperimen terbaik pada {DS}",
-            f"KNN di bawah memakai <b>{len(sel_feats)}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> ({cfg_name(CFG)}, k = {KVAL}) pada seed {int(ROW['seed'])}. "
-            "Ingin melihat metode atau parameter lain? Ubah di Langkah 3 atau 4.")
+    html(f'<div class="small" style="margin:.1rem 0 .5rem">KNN memakai <b>{len(sel_feats):,}</b> fitur terpilih oleh <b>{ALG_SHORT[ALG]}</b> '
+         f'({cfg_name(CFG)}, k = {KVAL}, seed {int(ROW["seed"])}). Ubah metode atau parameter di Langkah 3 atau 4.</div>')
 
     c1, c2, c3 = st.columns([1.3, 1.5, 1.0], gap="medium")
     with c1:
@@ -3758,8 +3821,8 @@ def _knn_real():
                                  marker=dict(symbol="star", size=22, color=AMBER_MK, line=dict(width=2, color=INK))))
         fig.update_xaxes(title=ax_x)
         fig.update_yaxes(title=ax_y)
-        style_fig(fig, 430, f"Tetangga terdekat untuk pasien uji #{s_idx}",
-                  f"Jarak dihitung pada {len(sel_feats)} fitur terpilih, lalu digambar ulang dalam 2D agar bisa dilihat.")
+        style_fig(fig, 330, f"Tetangga terdekat untuk pasien uji #{s_idx}",
+                  f"Jarak dihitung pada {len(sel_feats):,} fitur terpilih. Gambar 2D hanya proyeksi, jarak sebenarnya ada di tabel.")
         plot(fig)
 
     with col_v:
@@ -3770,11 +3833,14 @@ def _knn_real():
             f'<tr><td>{r}</td><td>{cmap.get(int(nl), str(nl))}</td><td style="text-align:right;font-family:var(--mono)">{dv:.3f}</td></tr>'
             for r, (nl, dv) in enumerate(zip(nbr_labels, dists), 1))
         verdict = (f'<span style="color:{OK_C};font-weight:500">Tebakan benar</span>' if ok else f'<span style="color:{BAD_C};font-weight:500">Tebakan salah</span>')
-        html(f'<div class="card"><div class="card-h"><h3>Voting Result (k = {k_sim})</h3><span>{verdict}</span></div>{vbars}'
-             f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.8rem 0">'
+        html('<style>.vcmp{padding:.8rem 1rem!important}.vcmp .card-h{margin-bottom:.3rem}.vcmp .card-h h3{font-size:1rem}'
+             '.vcmp .vrow{margin:.3rem 0}.vcmp .tcard{padding:.35rem .6rem}.vcmp .tcard .tfit{font-size:.95rem!important;margin:.05rem 0}'
+             '.vcmp .ftbl th{padding:.25rem .5rem;font-size:.76rem}.vcmp .ftbl td{padding:.22rem .5rem;font-size:.8rem;line-height:1.25}</style>')
+        html(f'<div class="card vcmp"><div class="card-h"><h3>Voting Result (k = {k_sim})</h3><span>{verdict}</span></div>{vbars}'
+             f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.5rem 0">'
              f'<div class="tcard"><div class="tmeta">Prediksi KNN</div><div class="tfit" style="font-size:1.05rem">{cmap.get(pred_lbl, pred_lbl)}</div></div>'
              f'<div class="tcard"><div class="tmeta">Kelas sebenarnya</div><div class="tfit" style="font-size:1.05rem">{cmap.get(true_lbl, true_lbl)}</div></div></div>'
-             f'<div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>Urutan</th><th>Kelas</th><th style="text-align:right">Jarak</th></tr></thead><tbody>{nbr_rows}</tbody></table></div></div>')
+             f'<div style="overflow:auto;max-height:110px"><table class="ftbl"><thead><tr><th>Urutan</th><th>Kelas</th><th style="text-align:right">Jarak</th></tr></thead><tbody>{nbr_rows}</tbody></table></div></div>')
 
     knn_sel = KNeighborsClassifier(n_neighbors=KVAL).fit(Xtr[sel_feats], ytr)
     pr_sel = knn_sel.predict(Xte[sel_feats])
@@ -3794,7 +3860,10 @@ def _knn_real():
         msg = (f"Fitur terpilih <b>{'lebih akurat' if diff > 0 else 'setara'}</b> ({diff:+.1f} poin) dengan <b>{Xtr.shape[1] / max(len(sel_feats), 1):.0f}× lebih sedikit fitur</b>."
                if diff >= 0 else
                f"Akurasi turun {abs(diff):.1f} poin, tetapi fiturnya <b>{Xtr.shape[1] / max(len(sel_feats), 1):.0f}× lebih sedikit</b>. Ini trade-off antara akurasi dan kesederhanaan model.")
-        html(f'<div class="card"><div class="card-h"><h3>Impact of Feature Selection</h3><span>k = {KVAL}</span></div>{g_html}<p style="margin-top:.6rem">{msg}</p></div>')
+        html('<style>.cmpx{padding:.8rem 1rem!important}.cmpx .card-h{margin-bottom:.2rem}.cmpx .card-h h3{font-size:1rem}'
+             '.cmpx .goal-item{padding:.4rem 0}.cmpx .goal-top{margin-bottom:.3rem}.cmpx .goal-ic{width:28px;height:28px}'
+             '.cmpx .goal-t{font-size:.86rem}.cmpx .goal-s{font-size:.8rem}.cmpx .goal-pct{font-size:.92rem}.cmpx p{font-size:.85rem;margin:.4rem 0 0}</style>')
+        html(f'<div class="card cmpx"><div class="card-h"><h3>Impact of Feature Selection</h3><span>k = {KVAL}</span></div>{g_html}<p>{msg}</p></div>')
     with c_r:
         cm_df = rd(RESULTS / "evaluation" / f"{ROW['experiment_id']}_confusion_matrix.csv")
         if not cm_df.empty:
@@ -3807,11 +3876,12 @@ def _knn_real():
                                           colorscale=[[0, "#F1F3F8"], [1, "#A5B4FC"]], showscale=False, xgap=4, ygap=4))
             fig_cm.update_xaxes(title="Prediksi KNN")
             fig_cm.update_yaxes(title="Kelas sebenarnya", autorange="reversed")
-            style_fig(fig_cm, 300, "Di mana KNN benar dan salah?", f"Total {tot_cm} data uji. Diagonal = tebakan benar.", legend=False)
+            style_fig(fig_cm, 235, "Di mana KNN benar dan salah?", f"Lipatan luar 0: {tot_cm} data uji. Diagonal = tebakan benar.", legend=False)
             plot(fig_cm)
 
     tun, rec = load_knn_tuning(DS)
     if not tun.empty:
+        tun = tun.sort_values("k").reset_index(drop=True)
         k_star = rec.get("recommended_k", rec.get("k_star"))
         fig_t = go.Figure()
         fig_t.add_trace(go.Scatter(x=tun["k"], y=tun["f1_macro"], mode="lines+markers", name="F1-macro validasi",
@@ -3822,9 +3892,9 @@ def _knn_real():
         if k_star is not None:
             fig_t.add_vline(x=int(k_star), line_dash="dash", line_color=PINK, line_width=2, annotation_text=f"k terbaik = {k_star}",
                             annotation_font=dict(color=INK, size=13))
-        fig_t.update_xaxes(title="Jumlah tetangga (k)", dtick=2)
+        fig_t.update_xaxes(title="Jumlah tetangga (k)", tickmode="array", tickvals=tun["k"].astype(int).tolist(), ticktext=[str(int(x)) for x in tun["k"]])
         fig_t.update_yaxes(title="Skor")
-        style_fig(fig_t, 300, f"Bagaimana k dipilih untuk {DS}?", "Kami mencoba beberapa nilai k pada data validasi dan memakai yang F1-macro-nya terbaik.")
+        style_fig(fig_t, 230, f"Bagaimana k dipilih untuk {DS}?", "Tiap k dicoba dengan validasi silang 5 lipatan (dirata-ratakan lintas 5 lipatan luar), lalu dipakai k dengan F1-macro terbaik.")
         plot(fig_t)
 
 
@@ -3860,7 +3930,8 @@ def _try_yourself():
     if split is None or "WDBC" not in DATASETS:
         st.info("Mini game ini memakai data WDBC hasil preprocessing, yang belum tersedia di folder results.")
         return
-    from sklearn.model_selection import cross_val_score
+    from sklearn.model_selection import StratifiedKFold
+    from sklearn.preprocessing import StandardScaler
     Xtr, _, ytr, _ = split
     eff = feature_effect("WDBC")
     pool = eff.sort_values("abs_d", ascending=False)["feature"].head(14).tolist() if not eff.empty else list(Xtr.columns[:14])
@@ -3868,20 +3939,33 @@ def _try_yourself():
     pick = st.multiselect("Pilih fitur WDBC yang mau kamu pakai (boleh sedikit atau banyak)", pool, default=default, key="try_feats",
                           format_func=lambda f: feat_label("WDBC", f))
     n_all = Xtr.shape[1]
-    all_acc = float(cross_val_score(KNeighborsClassifier(5), Xtr, ytr, cv=5).mean())
-    if pick:
-        acc = float(cross_val_score(KNeighborsClassifier(5), Xtr[pick], ytr, cv=5).mean())
-    else:
-        acc = float("nan")
+    # Sama dengan penelitian: validasi silang 5 lipatan (seed 42) pada data latih, scaler di-fit pada bagian latih tiap lipatan,
+    # KNN Euclidean, akurasi = rata-rata 5 lipatan validasi.
+    k_try = int(load_knn_tuning("WDBC")[1].get("k_star", 5))
+    ytr_a = np.asarray(ytr).ravel()
+    _folds = []
+    for tr_i, va_i in StratifiedKFold(5, shuffle=True, random_state=42).split(Xtr, ytr_a):
+        sc = StandardScaler().fit(Xtr.iloc[tr_i])
+        _folds.append((pd.DataFrame(sc.transform(Xtr.iloc[tr_i]), columns=Xtr.columns), ytr_a[tr_i],
+                       pd.DataFrame(sc.transform(Xtr.iloc[va_i]), columns=Xtr.columns), ytr_a[va_i]))
+
+    def _val_acc(cols):
+        return float(np.mean([KNeighborsClassifier(k_try).fit(a[cols], ya).score(b[cols], yb) for a, ya, b, yb in _folds]))
+
+    all_acc = _val_acc(list(Xtr.columns))
+    acc = _val_acc(pick) if pick else float("nan")
     fit = (ALPHA * (1 - acc) + BETA * len(pick) / n_all) if pick else float("nan")
     fit_all = ALPHA * (1 - all_acc) + BETA * 1.0
-    gb = _best_per_method()
-    best_fit = gb[gb["dataset"] == "WDBC"]["fitness_validation"].min() if not gb.empty and (gb["dataset"] == "WDBC").any() else None
+    gb = _best_by_scenario()
+    gsel = gb[gb["dataset"] == "WDBC"] if not gb.empty else gb
+    best_fit = float(gsel["fitness_validation"].min()) if not gsel.empty else None
     c1, c2, c3 = st.columns(3, gap="medium")
-    c1.metric("Akurasi (cross-validation)", f"{acc * 100:.1f}%" if pick else "—", delta=f"{(acc - all_acc) * 100:+.1f} poin vs semua 30 fitur" if pick else None, delta_color="off")
+    c1.metric("Akurasi validasi", f"{acc * 100:.1f}%" if pick else "—", delta=f"{(acc - all_acc) * 100:+.1f} poin vs semua 30 fitur" if pick else None, delta_color="off")
     c2.metric("Fitness kamu (makin kecil makin baik)", f"{fit:.4f}" if pick else "—", delta=f"semua fitur: {fit_all:.4f}", delta_color="off")
-    c3.metric("Fitness terbaik dari metaheuristic", f"{best_fit:.4f}" if best_fit is not None else "—", help="Fitness validasi terbaik pada WDBC di eksperimen. Cara hitungnya sedikit berbeda (validation split, bukan cross-validation), jadi bandingkan secara kasar saja.")
-    html(f'<div class="small">Kamu memilih <b>{len(pick)}</b> dari 30 fitur. Jumlah seluruh kombinasi yang mungkin: <b>{2 ** 30:,}</b>. '
+    c3.metric("Fitness terbaik dari metaheuristic", f"{best_fit:.4f}" if best_fit is not None else "—",
+              help="Fitness validasi terbaik pada WDBC dari kedua skenario (Direct dan MICC + Clustering) dan ketiga metode, dengan rumus yang sama seperti di sini.")
+    html(f'<div class="small">Dihitung seperti pada penelitian: KNN dengan k = {k_try}, validasi silang 5 lipatan pada data latih, fitness = 0,8 × error + 0,2 × (fitur dipakai ÷ 30). '
+         f'Kamu memilih <b>{len(pick)}</b> dari 30 fitur. Jumlah seluruh kombinasi yang mungkin: <b>{2 ** 30:,}</b>. '
          f'Metaheuristic menjelajahi kombinasi ini secara otomatis, dan jauh lebih sedikit yang benar-benar dievaluasi.</div>')
 
 
@@ -3950,13 +4034,13 @@ def page_meta():
     section("Which Features Enter the Search? (MICC)", "Filter awal yang menyaring fitur sebelum GA, SA, atau Hybrid bekerja. MICC = Mutually Informed Correlation Coefficient.", num="C")
     html('<div class="fgd two">'
          '<div class="fgc" style="--c:#030712"><div class="fgh"><span class="fgn">R</span><b>Relevansi: Mutual Information (MI)</b></div>'
-         '<p>Mengukur seberapa besar informasi fitur <i>f</i> tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas.</p>'
+         '<p>Mengukur seberapa besar informasi fitur <i>f</i>&nbsp;tentang kelas <i>y</i>. Bernilai 0 bila keduanya saling lepas, dan makin besar bila fitur makin membantu menebak kelas.</p>'
          '</div>'
          '<div class="fgc" style="--c:#1F6F85"><div class="fgh"><span class="fgn">D</span><b>Redundansi: rata-rata |PCC|</b></div>'
-         '<p>Mengukur seberapa mirip fitur <i>f</i> dengan fitur lain, memakai rata-rata nilai absolut korelasi Pearson (PCC). Makin besar, makin banyak informasinya yang sudah terwakili fitur lain (mis. radius, perimeter, dan area pada WDBC).</p>'
+         '<p>Mengukur seberapa mirip fitur <i>f</i>&nbsp;dengan fitur lain, memakai rata-rata nilai absolut korelasi Pearson (PCC). Makin besar, makin banyak informasinya yang sudah terwakili fitur lain.</p>'
          '</div></div>')
     html('<p class="small" style="margin:.4rem 0 .9rem">Skor MICC = 0,9 × relevansi − 0,1 × redundansi, sehingga relevansi diutamakan dan redundansi menjadi penalti. Rumus lengkapnya ada di halaman Methodology, tab Formulas.</p>')
-    html('<div class="card"><div class="card-h"><h3>Urutan kerja MICC</h3><span>dihitung dari data inner-train saja</span></div><div class="stl">'
+    html('<div class="card"><div class="card-h"><h3>Urutan kerja MICC</h3><span>dihitung dari data latih lipatan luar saja</span></div><div class="stl">'
          '<div><i>1</i><p><b>Relevansi.</b> Hitung MI untuk setiap fitur terhadap kelas.</p></div>'
          '<div><i>2</i><p><b>Redundansi.</b> Hitung rata-rata |PCC| setiap fitur terhadap fitur lainnya.</p></div>'
          '<div><i>3</i><p><b>Skor.</b> Gabungkan menjadi skor MICC dengan bobot 0,9 dan 0,1.</p></div>'
@@ -3993,14 +4077,8 @@ def page_meta():
                    ("Hasil SA", "jadi populasi awal GA"), ("GA berjalan", "seperti biasa sampai berhenti"),
                    ("Imbalannya", "awal lebih kuat, tetapi lebih lama")]))
     html('<div style="height:2.2rem"></div>')
-    tabs = st.tabs(["SA Temperature Lab", "Hybrid Flow"])
-    with tabs[0]:
-        _sa_demo()
-    with tabs[1]:
-        html('<div class="card"><div class="card-h"><h3>The Hybrid GA–SA Pipeline</h3></div>'
-             + flow(["Populasi awal", "SA pada tiap agen", "Populasi hasil SA", "Elitism", "Tournament", "Crossover", "Mutation", "Generasi baru"], ALG_COLOR["Hybrid_GA_SA"])
-             + '<p>SA lebih dulu menggali di sekitar setiap agen awal, lalu GA menjelajah luas dari populasi yang sudah lebih baik. '
-               'Karena SA dijalankan pada seluruh agen, jumlah evaluasi fitness (dan waktu) Hybrid lebih besar daripada GA atau SA saja.</p></div>')
+    st.markdown("#### SA Temperature Lab")
+    _sa_demo()
 
     section("Watch the Bits Change", "Pilih eksperimen, lalu telusuri bit demi bit bagaimana solusi terbaik ditemukan.", num="E")
     html('<div class="howto"><div><b>1</b><span>Pilih eksperimen di panel kiri</span></div>'
@@ -4072,6 +4150,7 @@ def _method_verdict_cards(ds: str):
                  f'<div class="vh"><span class="vdot"></span><b style="color:{ALG_TEXT[a]}">{ALG_SHORT[a]}</b>{crown}</div>'
                  f'<div class="vchips"><span>{SCEN_BTN[r["scenario"]]}</span><span>{cfg_name(r["config_id"])}</span><span>k = {int(r["k"])}</span></div>'
                  f'<div class="vgrid">'
+                 f'<div class="vt" style="grid-column:1/-1"><small>Fitness validasi (makin kecil makin baik)</small><b>{r["fitness_validation"]:.4f}</b></div>'
                  f'<div class="vt"><small>Akurasi test</small><b>{r["accuracy"] * 100:.1f}%</b></div>'
                  f'<div class="vt"><small>F1-macro</small><b>{r["f1_macro"]:.3f}</b></div>'
                  f'<div class="vt"><small>Fitur terpilih</small><b>{r["n_selected"]:.0f}</b></div>'
@@ -4105,13 +4184,20 @@ def page_results():
 
         n_search = len(NAMES)
         acc, f1_, nsel = float(GM["accuracy"]), float(GM["f1_macro"]), float(GM["n_selected"])
+        auc_ = _f3(GM.get("roc_auc"))
+        try:
+            _sd_acc = float(GM.get("accuracy_fsd"))
+        except Exception:
+            _sd_acc = float("nan")
         red, rt = float(GM["feature_reduction_pct"]), float(GM["runtime_seconds"])
         n_orig = int(DATASET_INFO[DS]["features"])
         base_acc = _baseline_acc(DS, KVAL)
         base_txt = (f"KNN semua fitur: {base_acc * 100:.1f}% ({(acc - base_acc) * 100:+.1f} poin)" if base_acc is not None else "Baseline belum tersedia")
+        if _sd_acc == _sd_acc:
+            base_txt += f" · SD antar lipatan {_sd_acc * 100:.1f}"
         kpi_row([
             (BLUE, "chart", "Test accuracy", f"{acc * 100:.1f}%", base_txt),
-            (TURQ, "target", "F1-macro", f"{f1_:.3f}", "Adil untuk kelas yang tidak seimbang"),
+            (TURQ, "target", "F1-macro", f"{f1_:.3f}", f"ROC-AUC {auc_} · adil untuk kelas yang tidak seimbang"),
             (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% · fitness validasi {float(GM['fitness_validation']):.4f}"),
             (LAV, "clock", "Search time", f"{rt:.1f} s", f"Rata-rata {len(runs_match)} seed"),
         ])
@@ -4257,13 +4343,18 @@ SLOT_NAMES = ["A", "B", "C", "D"]
 SLOT_COLORS = [BLUE, PINK, TURQ, LAV]
 # (kolom, label, makin besar makin baik, jumlah desimal)
 CMP_METRICS = [
-    ("accuracy", "Akurasi test", True, 4), ("f1_macro", "F1-Macro test", True, 4),
+    ("accuracy", "Akurasi test", True, 4), ("f1_macro", "F1-Macro test", True, 4), ("roc_auc", "ROC-AUC test", True, 4),
     ("precision_macro", "Presisi (macro)", True, 4), ("recall_macro", "Recall (macro)", True, 4),
     ("n_selected", "Fitur terpilih", False, 1), ("feature_reduction_pct", "Reduksi fitur (%)", True, 1),
     ("fitness_validation", "Fitness validasi", False, 4), ("runtime_seconds", "Waktu (detik)", False, 2),
     ("n_evaluations", "Jumlah evaluasi fitness", False, 0),
 ]
-CMP_DEFAULT_METRICS = ["accuracy", "f1_macro", "n_selected", "feature_reduction_pct", "fitness_validation", "runtime_seconds"]
+CMP_DEFAULT_METRICS = ["accuracy", "f1_macro", "roc_auc", "n_selected", "feature_reduction_pct", "fitness_validation", "runtime_seconds"]
+
+
+if "roc_auc" not in SUMM.columns:
+    CMP_METRICS = [m for m in CMP_METRICS if m[0] != "roc_auc"]
+    CMP_DEFAULT_METRICS = [m for m in CMP_DEFAULT_METRICS if m != "roc_auc"]
 
 
 def _cmp_cfg_label(alg: str, v) -> str:
@@ -4626,35 +4717,42 @@ def _scaling_chart(agg, n_feat, metric, ytitle, title, subtitle, scale=1.0, log_
 
 
 def _scaling_story(agg, ds_sorted, base_frames):
-    """Ringkasan kalimat yang dihitung langsung dari data (bukan teks tetap)."""
+    """Tabel ringkas per skenario yang dihitung langsung dari data (bukan teks tetap)."""
     scens = [s for s in ["direct", "MICC_CLUSTER"] if s in agg["scenario"].unique()]
-    items = []
+    bf = (base_frames or {}).get("Baseline_AllFeatures")
+    th = 'style="text-align:right;font-weight:600;padding:.4rem .7rem;border-bottom:1.5px solid #030712;white-space:nowrap"'
+    th0 = 'style="text-align:left;font-weight:600;padding:.4rem .7rem;border-bottom:1.5px solid #030712"'
+    td = 'style="text-align:right;padding:.4rem .7rem;border-bottom:1px solid #E5E7EB;font-variant-numeric:tabular-nums"'
+    td0 = 'style="text-align:left;padding:.4rem .7rem;border-bottom:1px solid #E5E7EB"'
+    out = []
     for sc in scens:
         a = agg[agg["scenario"] == sc].groupby("dataset")[
-            ["accuracy", "f1_macro", "n_selected", "feature_reduction_pct", "runtime_seconds"]].mean()
+            ["accuracy", "n_selected", "feature_reduction_pct", "runtime_seconds"]].mean()
         ds_ok = [d for d in ds_sorted if d in a.index]
-        if len(ds_ok) < 2:
+        if not ds_ok:
             continue
-        acc = " → ".join(f"{d} {a.loc[d, 'accuracy'] * 100:.1f}%" for d in ds_ok)
-        sel = " → ".join(f"{d} {a.loc[d, 'n_selected']:.0f}" for d in ds_ok)
-        red = " → ".join(f"{a.loc[d, 'feature_reduction_pct']:.0f}%" for d in ds_ok)
-        r0, r1 = a.loc[ds_ok[0], "runtime_seconds"], a.loc[ds_ok[-1], "runtime_seconds"]
-        items.append(
-            f"<b>{SCEN_NAME[sc]}</b><br>"
-            f"Akurasi test (rata-rata GA, SA, Hybrid): {acc}.<br>"
-            f"Fitur terpilih: {sel} (reduksi {red}).<br>"
-            f"Waktu komputasi: {ds_ok[-1]} sekitar <b>{r1 / max(r0, 1e-9):.1f}×</b> {ds_ok[0]} "
-            f"({r0:.2f} s → {r1:.2f} s)."
-        )
-    bf = (base_frames or {}).get("Baseline_AllFeatures")
-    if bf is not None:
-        for sc in scens:
-            a = agg[agg["scenario"] == sc].groupby("dataset")["accuracy"].mean()
+        if bf is not None:
             bf_s = bf.xs(sc, level=0) if (isinstance(bf.index, pd.MultiIndex) and sc in bf.index.get_level_values(0)) else bf
-            parts = [f"{d} {(a[d] - bf_s.loc[d, 'accuracy']) * 100:+.1f} poin" for d in ds_sorted if d in a.index and d in bf_s.index]
-            if parts:
-                items.append(f"<b>Selisih akurasi terhadap KNN semua fitur ({SCEN_NAME[sc]})</b><br>{' · '.join(parts)}.")
-    return "".join(f'<li style="margin-bottom:.6rem">{x}</li>' for x in items)
+        rows = []
+        for d in ds_ok:
+            if bf is not None and d in bf_s.index:
+                dlt = (a.loc[d, "accuracy"] - bf_s.loc[d, "accuracy"]) * 100
+                dtxt = f"{dlt:+.1f}".replace("-", "−")
+            else:
+                dtxt = "—"
+            rows.append(
+                f'<tr><td {td0}>{d}</td><td {td}>{a.loc[d, "accuracy"] * 100:.1f}%</td><td {td}>{dtxt}</td>'
+                f'<td {td}>{a.loc[d, "n_selected"]:,.0f}</td><td {td}>{a.loc[d, "feature_reduction_pct"]:.0f}%</td>'
+                f'<td {td}>{a.loc[d, "runtime_seconds"]:.2f}</td></tr>')
+        out.append(
+            f'<div style="font-weight:600;margin:.9rem 0 .3rem">{SCEN_NAME[sc]}</div>'
+            f'<table style="width:100%;border-collapse:collapse;font-size:.88rem;color:{INK}"><thead><tr>'
+            f'<th {th0}>Dataset</th><th {th}>Akurasi test</th><th {th}>Selisih vs KNN semua fitur (poin)</th>'
+            f'<th {th}>Fitur terpilih</th><th {th}>Reduksi fitur</th><th {th}>Waktu (detik)</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>')
+    out.append(f'<div style="font-size:.8rem;color:{STEEL};margin-top:.7rem">Nilai adalah rata-rata GA, SA, dan Hybrid pada konfigurasi terbaik masing-masing. '
+               f'Selisih akurasi dihitung terhadap KNN semua fitur pada nilai k yang sama.</div>')
+    return "".join(out)
 
 
 def render_dataset_scaling():
@@ -4734,9 +4832,8 @@ def render_dataset_scaling():
         except Exception:
             pass
 
-    html(f'<div class="card"><div class="card-h"><h3>Key Differences</h3><span>dihitung dari data</span></div>'
-         f'<ul style="margin:.2rem 0 0 1.1rem;padding:0;font-size:.88rem;color:{INK};line-height:1.6">'
-         f'{_scaling_story(agg, ds_sorted, base_frames)}</ul></div>')
+    html(f'<div class="card"><div class="card-h"><h3>Key Differences</h3><span>dihitung dari data eksperimen</span></div>'
+         f'{_scaling_story(agg, ds_sorted, base_frames)}</div>')
 
     show = agg.copy()
     show["Dataset"] = show["dataset"]
@@ -4790,7 +4887,58 @@ def _sens_rows(alg):
     return sorted(out, key=lambda r: -r["spread"])
 
 
+_KT_CSS = """<style>
+[data-testid="stMain"]:has(.ktk) .page-h{padding:1rem 1.5rem!important;margin:0 0 .7rem!important}
+[data-testid="stMain"]:has(.ktk) .page-h .eyebrow{font-size:.78rem!important;padding:.3rem .7rem!important;margin-bottom:.4rem!important}
+[data-testid="stMain"]:has(.ktk) .page-h h1{font-size:1.9rem!important;margin:0!important;line-height:1.1!important}
+[data-testid="stMain"]:has(.ktk) .sec-h{margin:1.1rem 0 .55rem!important}
+[data-testid="stMain"]:has(.ktk) .sec-h h2{font-size:1.2rem!important}
+[data-testid="stMain"]:has(.ktk) .sec-h p{font-size:.88rem!important;margin:.15rem 0 0!important}
+[data-testid="stMain"]:has(.ktk) .sec-h .nm{width:24px;height:24px;font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) .khero{padding:1.1rem 1.5rem!important;gap:1.1rem;margin-bottom:.8rem;border-radius:22px!important}
+[data-testid="stMain"]:has(.ktk) .khero .ey{font-size:.76rem!important;padding:.28rem .7rem!important;margin-bottom:.5rem}
+[data-testid="stMain"]:has(.ktk) .khero h1{font-size:clamp(1.35rem,2.4vw,1.8rem)!important;line-height:1.12!important;letter-spacing:-.02em!important;margin:0 0 .5rem!important;max-width:none!important}
+[data-testid="stMain"]:has(.ktk) .khero p{font-size:.86rem!important;line-height:1.5!important}
+[data-testid="stMain"]:has(.ktk) .khr{gap:.4rem}
+[data-testid="stMain"]:has(.ktk) .kst{padding:.4rem .8rem;border-radius:16px!important}
+[data-testid="stMain"]:has(.ktk) .kst b{font-size:1.25rem}
+[data-testid="stMain"]:has(.ktk) .kst span{font-size:.78rem}
+[data-testid="stMain"]:has(.ktk) .kgrid,[data-testid="stMain"]:has(.ktk) .pgrid,[data-testid="stMain"]:has(.ktk) .sgrid{gap:.7rem}
+[data-testid="stMain"]:has(.ktk) .kc{padding:.8rem 1rem .9rem;border-radius:18px}
+[data-testid="stMain"]:has(.ktk) .kc,[data-testid="stMain"]:has(.ktk) .pcard{min-height:0!important}
+[data-testid="stMain"]:has(.ktk) .kc-top{margin-bottom:.4rem}
+[data-testid="stMain"]:has(.ktk) .kc .kn{width:1.35rem;height:1.35rem;font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) .kc .kt{font-size:.68rem}
+[data-testid="stMain"]:has(.ktk) .kc .kbig{font-size:1.55rem}
+[data-testid="stMain"]:has(.ktk) .kc .kbig small{font-size:.8rem}
+[data-testid="stMain"]:has(.ktk) .kc h4{font-size:.9rem;margin:.4rem 0 .2rem}
+[data-testid="stMain"]:has(.ktk) .kc p{font-size:.8rem;line-height:1.45}
+[data-testid="stMain"]:has(.ktk) .pcard{padding:.7rem 1rem;border-radius:18px}
+[data-testid="stMain"]:has(.ktk) .pcard .pname{font-size:.82rem}
+[data-testid="stMain"]:has(.ktk) .pcard .pbig{font-size:1.55rem;margin:.1rem 0}
+[data-testid="stMain"]:has(.ktk) .pcard .plab{font-size:.78rem;line-height:1.4}
+[data-testid="stMain"]:has(.ktk) .pcard .pfoot{font-size:.76rem;margin-top:.4rem;padding-top:.4rem}
+[data-testid="stMain"]:has(.ktk) .card{padding:.9rem 1.1rem!important;margin-bottom:.6rem}
+[data-testid="stMain"]:has(.ktk) .card-h{margin-bottom:.45rem}
+[data-testid="stMain"]:has(.ktk) .card-h h3{font-size:1rem!important}
+[data-testid="stMain"]:has(.ktk) .card-h>span,[data-testid="stMain"]:has(.ktk) .card .small{font-size:.78rem}
+[data-testid="stMain"]:has(.ktk) .srow{padding:.35rem 0}
+[data-testid="stMain"]:has(.ktk) .srow .sl{font-size:.8rem;margin-bottom:.2rem}
+[data-testid="stMain"]:has(.ktk) .srow .sn{font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) .tips{gap:.1rem 1.1rem;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+[data-testid="stMain"]:has(.ktk) .tips li{padding:.3rem 0;gap:.6rem}
+[data-testid="stMain"]:has(.ktk) .tips .tn{flex-basis:1.4rem;height:1.4rem;font-size:.74rem}
+[data-testid="stMain"]:has(.ktk) .tips b{font-size:.86rem}
+[data-testid="stMain"]:has(.ktk) .tips p{font-size:.78rem;line-height:1.45}
+[data-testid="stMain"]:has(.ktk) .ftbl th{padding:.4rem .6rem;font-size:.76rem}
+[data-testid="stMain"]:has(.ktk) .ftbl td{padding:.4rem .6rem;font-size:.82rem;line-height:1.3}
+[data-testid="stMain"]:has(.ktk) .ftbl .sub{font-size:.72rem}
+[data-testid="stMain"]:has(.ktk) div[class*="st-key-nextstep"]{padding:.7rem 1.4rem;margin-top:1.5rem}
+</style><div class="ktk" style="display:none"></div>"""
+
+
 def page_conclusion():
+    html(_KT_CSS)
     page_header("Key Takeaways", "")
     bt = _best_per_method()
     if bt.empty:
@@ -4800,10 +4948,13 @@ def page_conclusion():
     best_ds = best_ds.loc[[d for d in DATASETS if d in best_ds.index]]
     mean_red = float(best_ds["feature_reduction_pct"].mean())
     deltas = []
+    delta_names = []
     for d, r in best_ds.iterrows():
         b = _baseline_acc(d, int(r["k"]))
         if b is not None:
             deltas.append((r["accuracy"] - b) * 100)
+            delta_names.append(d)
+    per_ds = ", ".join(f"{n} {v:+.1f}" for n, v in zip(delta_names, deltas))
     d_mean = float(np.mean(deltas)) if deltas else None
     wins = best_ds["algorithm"].value_counts()
     top_alg = wins.index[0]
@@ -4811,36 +4962,54 @@ def page_conclusion():
     fit_alg = _mean_by(bt, CRIT, "algorithm")
     rt_alg = _mean_by(bt, "runtime_seconds", "algorithm")
     n_d = len(best_ds)
+    # Ringkasan per kombinasi dataset-skenario (sama dengan Tabel hasil seleksi fitur pada laporan).
+    _bs = _best_by_scenario()
+    _cmb = _bs.groupby(["dataset", "scenario"])
+    _low = _bs.loc[_cmb[CRIT].idxmin()]
+    _wins_sc = _low["algorithm"].value_counts()
+    top_sc, n_top_sc, n_cmb = _wins_sc.index[0], int(_wins_sc.iloc[0]), len(_low)
+    _exc = _low[_low["algorithm"] != top_sc]
+    exc_txt = (" (pengecualian: " + ", ".join(f"{ALG_SHORT[r.algorithm]} pada {r.dataset} skenario {r.scenario}" for r in _exc.itertuples()) + ")") if len(_exc) else ""
+    _hi = _bs.loc[_cmb["accuracy"].idxmax()]
+    _acc_w = _hi["algorithm"].value_counts()
+    top_acc = _acc_w.index[0]
+    _sel = _mean_by(_bs, "n_selected", "algorithm")
+    more_feat = top_acc != top_sc and _sel[top_acc] >= _sel.max()
+    fit_note = ("Fitness = 0,8 × galat klasifikasi + 0,2 × proporsi fitur terpilih, sehingga fitness terendah belum tentu berarti akurasi atau metrik lain yang tertinggi"
+                + (f". Akurasi tertinggi justru paling sering diraih <b>{ALG_SHORT[top_acc]}</b> ({int(_acc_w.iloc[0])} dari {n_cmb}), tetapi dengan jumlah fitur terpilih yang lebih banyak." if more_feat else "."))
 
     if d_mean is None:
         acc_txt = "Akurasi dibandingkan KNN dengan semua fitur akan muncul setelah baseline dijalankan."
         acc_chip = ("—", "akurasi vs semua fitur")
+    elif min(deltas) < -0.5 and max(deltas) > 0.5:
+        acc_txt = f"Akurasi dibanding KNN dengan semua fitur tetap terjaga (poin per dataset: {per_ds}): hanya turun tipis pada dataset berdimensi kecil, dan naik jelas pada dataset berdimensi sangat tinggi."
+        acc_chip = ("Terjaga", "akurasi vs semua fitur")
     elif d_mean >= 0.5:
-        acc_txt = f"Akurasi malah naik rata-rata <b>{d_mean:+.1f} poin</b> dibanding KNN dengan semua fitur."
+        acc_txt = f"Akurasi naik rata-rata <b>{d_mean:+.1f} poin</b> dibanding KNN dengan semua fitur (poin per dataset: {per_ds})."
         acc_chip = (f"{d_mean:+.1f}", "poin akurasi vs semua fitur")
     elif d_mean > -0.5:
-        acc_txt = f"Akurasi nyaris sama ({d_mean:+.1f} poin) dibanding KNN dengan semua fitur, jadi hampir tidak ada yang dikorbankan."
+        acc_txt = f"Akurasi nyaris sama ({d_mean:+.1f} poin) dibanding KNN dengan semua fitur (poin per dataset: {per_ds})."
         acc_chip = (f"{d_mean:+.1f}", "poin akurasi vs semua fitur")
     else:
-        acc_txt = f"Akurasi berubah {d_mean:+.1f} poin dibanding KNN dengan semua fitur, harga yang wajar untuk model yang jauh lebih ringkas."
+        acc_txt = f"Akurasi berubah {d_mean:+.1f} poin dibanding KNN dengan semua fitur (poin per dataset: {per_ds}), harga yang wajar untuk model yang jauh lebih ringkas."
         acc_chip = (f"{d_mean:+.1f}", "poin akurasi vs semua fitur")
 
     # ── Hero ──
     html(f'<div class="khero"><div class="khl"><span class="ey">The Short Version</span>'
-         f'<h1>Seleksi fitur membuang rata-rata <em>{mean_red:.0f}%</em> fitur dan model tetap akurat.</h1>'
-         f'<p>{acc_txt} Metode yang paling sering menghasilkan solusi terbaik adalah <b>{ALG_NAME[top_alg]}</b> '
-         f'({int(wins.iloc[0])} dari {n_d} dataset). Tetapi hasil itu bergantung pada parameter yang dipilih, jadi bagian di bawah juga membahas cara memilihnya.</p></div>'
+         f'<h1>Seleksi fitur membuang rata-rata <em>{mean_red:.0f}%</em> fitur dengan akurasi yang tetap terjaga.</h1>'
+         f'<p>{acc_txt} <b>{ALG_NAME[top_sc]}</b> mencapai fitness terendah pada {n_top_sc} dari {n_cmb} kombinasi dataset–skenario. '
+         f'Karena fitness menggabungkan galat klasifikasi dan jumlah fitur, metode dengan fitness terendah belum tentu punya akurasi atau metrik lain yang tertinggi.</p></div>'
          f'<div class="khr"><div class="kst"><b>{mean_red:.0f}%</b><span>fitur dibuang</span></div>'
          f'<div class="kst"><b>{acc_chip[0]}</b><span>{acc_chip[1]}</span></div>'
-         f'<div class="kst"><b>{ALG_SHORT[top_alg]}</b><span>paling sering terbaik</span></div></div></div>')
+         f'<div class="kst"><b>{n_top_sc}/{n_cmb}</b><span>fitness terendah: {ALG_SHORT[top_sc]}</span></div></div></div>')
 
     # ── Key findings (grid, tinggi sama) ──
     cards = []
     cards.append(_kcard(1, "Fitur", f"{mean_red:.0f}", "% dibuang", "Less is more",
                         "Pada solusi terbaik tiap dataset, sebagian besar fitur ternyata tidak diperlukan. " + acc_txt, tone="dark"))
     fa = ", ".join(f"{ALG_SHORT[a]} {fit_alg[a]:.4f}" for a in ALG_KEYS if a in fit_alg.index)
-    cards.append(_kcard(2, "Metode", ALG_SHORT[top_alg], "", "Best method overall",
-                        f"Paling sering terbaik berdasarkan fitness validasi ({int(wins.iloc[0])} dari {n_d} dataset). Fitness konfigurasi terbaik, rata-rata ketiga dataset (makin kecil makin baik): {fa}."))
+    cards.append(_kcard(2, "Metode", ALG_SHORT[top_sc], "", "Best method by fitness",
+                        f"Fitness validasi terendah pada <b>{n_top_sc} dari {n_cmb}</b> kombinasi dataset–skenario{exc_txt}. Rata-rata fitness konfigurasi terbaik (makin kecil makin baik): {fa}. {fit_note}"))
     if {"Hybrid_GA_SA", "GA", "SA"} <= set(rt_alg.index):
         r1 = rt_alg["Hybrid_GA_SA"] / max(rt_alg["GA"], 1e-9)
         r2 = rt_alg["Hybrid_GA_SA"] / max(rt_alg["SA"], 1e-9)
@@ -4858,7 +5027,6 @@ def page_conclusion():
             worth = "tetapi hasilnya tidak selalu lebih baik, jadi tambahan waktu itu belum tentu sepadan"
         cards.append(_kcard(3, "Biaya", f"{r1:.1f}", "× lebih lama dari GA", "Hybrid costs more",
                             f"Pada konfigurasi terbaik, waktu Hybrid {r1:.1f}× GA dan {r2:.1f}× SA, {worth}."))
-    _bs = _best_by_scenario()
     sc = _bs.groupby("scenario").agg(fit=(CRIT, "mean"), sel=("n_selected", "mean"), rt=("runtime_seconds", "mean"))
     if {"direct", "MICC_CLUSTER"} <= set(sc.index):
         speed = sc.loc["direct", "rt"] / max(sc.loc["MICC_CLUSTER", "rt"], 1e-9)
@@ -4933,34 +5101,38 @@ def page_conclusion():
     html('<div class="sgrid">' + "".join(blocks) + '</div>')
 
     sd_seed = SUMM.groupby(["dataset", "scenario", "algorithm", "config_id", "k"])["accuracy"].std().mean() * 100
+    sd_fold = float(best_ds["accuracy_fsd"].mean() * 100) if "accuracy_fsd" in best_ds.columns and best_ds["accuracy_fsd"].notna().any() else None
     diff_cfg = len({(r["algorithm"], r["config_id"]) for _, r in best_ds.reset_index().iterrows()})
     tips = [
-        ("Pilih lewat validation, bukan test", "Setelan terbaik dipilih dari fitness validasi. Test set hanya untuk laporan akhir, supaya hasilnya tidak terlalu optimistis."),
+        ("Pilih lewat validation, bukan test", "Setelan terbaik dipilih dari fitness validasi (CV dalam). Lipatan uji luar hanya untuk laporan akhir, supaya hasilnya tidak terlalu optimistis."),
         ("Jangan satu setelan untuk semua dataset", f"Setelan terbaik tiap dataset berbeda (lihat kolom Setelan pada tabel di bawah). Dataset baru perlu dicoba beberapa kombinasi."),
         ("Perhatikan parameter paling berpengaruh dulu", "Mulai dari parameter dengan bar terpanjang di atas. Parameter yang pengaruhnya kecil tidak perlu dituning habis-habisan."),
-        ("Ulangi dengan beberapa seed", f"Satu setelan yang sama bisa berbeda hasil antar seed (simpangan baku akurasi rata-rata {sd_seed:.1f} poin). Jangan menyimpulkan dari satu run."),
+        ("Ulangi dengan beberapa seed", f"Satu setelan yang sama bisa berbeda hasil antar seed (simpangan baku akurasi rata-rata {sd_seed:.1f} poin)." + (f" Akurasi juga berubah antar lipatan uji (SD {sd_fold:.1f} poin pada solusi terpilih), jadi selisih yang lebih kecil dari itu tidak bermakna." if sd_fold is not None else "") + " Jangan menyimpulkan dari satu run."),
         ("Timbang biaya waktu", "Setelan dengan populasi, generasi, atau langkah lebih besar biasanya lebih lama. Cek apakah selisih hasilnya sepadan."),
     ]
     tl = "".join(f'<li><span class="tn">{i + 1}</span><div><b>{t}</b><p>{d}</p></div></li>' for i, (t, d) in enumerate(tips))
     html(f'<div class="card" style="margin-top:.9rem"><div class="card-h"><h3>Choosing Parameters Carefully</h3></div><ul class="tips">{tl}</ul></div>')
 
     # ── Tabel pemenang per dataset ──
-    section("Best Result per Dataset", "Pemenang dipilih dari fitness validasi terendah (sama dengan tag 'terpilih' di Quick Results pada Overview), lalu diuji pada test set. Karena dipilih dari validasi, akurasi test-nya tidak selalu yang tertinggi.")
+    section("Best Result per Dataset", "Pemenang dipilih dari fitness validasi terendah (sama dengan tag 'terpilih' di Quick Results pada Overview), lalu diuji pada lipatan uji luar (rata-rata ± simpangan baku 5 lipatan). Karena dipilih dari fitness (galat klasifikasi dan jumlah fitur), akurasi uji-nya tidak selalu yang tertinggi.")
     rows = []
     for d, r in best_ds.iterrows():
         b = _baseline_acc(d, int(r["k"]))
         bt_ = f"{b * 100:.1f}%" if b is not None else "—"
         bf = _baseline_metric(d, int(r["k"]), "f1_macro")
         bf_ = f"{bf:.3f}" if bf is not None else "—"
+        ba = _baseline_metric(d, int(r["k"]), "roc_auc")
+        ba_ = f"{ba:.3f}" if ba is not None else "—"
         a = r["algorithm"]
         rows.append(f'<tr><td><b>{d}</b><div class="sub">{DS_EMOJI_FREE_TAG[d]}</div></td>'
                     f'<td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{ALG_COLOR[a]};margin-right:.45rem"></span><b>{ALG_SHORT[a]}</b></td>'
                     f'<td><span class="cfgchip">{cfg_name(r["config_id"])}</span> <span class="cfgchip">k = {int(r["k"])}</span><div class="sub">{SCEN_NAME[r["scenario"]]}</div></td>'
                     f'<td><b>{r["fitness_validation"]:.4f}</b></td>'
-                    f'<td><b>{r["accuracy"] * 100:.1f}%</b><div class="sub">semua fitur: {bt_}</div></td>'
-                    f'<td><b>{r["f1_macro"]:.3f}</b><div class="sub">semua fitur: {bf_}</div></td>'
+                    f'<td><b>{r["accuracy"] * 100:.1f}%</b>{_sd_span(r.get("accuracy_fsd"))}<div class="sub">semua fitur: {bt_}</div></td>'
+                    f'<td><b>{r["f1_macro"]:.3f}</b>{_sd_span(r.get("f1_macro_fsd"), 1.0, 3)}<div class="sub">semua fitur: {bf_}</div></td>'
+                    f'<td><b>{_f3(r.get("roc_auc"))}</b>{_sd_span(r.get("roc_auc_fsd"), 1.0, 3)}<div class="sub">semua fitur: {ba_}</div></td>'
                     f'<td>{r["n_selected"]:.0f} dari {DATASET_INFO[d]["features"]:,}<div class="sub">{r["feature_reduction_pct"]:.1f}% dibuang</div></td></tr>')
-    html('<div class="card" style="overflow-x:auto"><table class="ftbl"><thead><tr><th>Dataset</th><th>Best method</th><th>Setelan</th><th>Fitness validasi</th><th>Test accuracy</th><th>Test F1-macro</th><th>Features kept</th></tr></thead>'
+    html('<div class="card" style="overflow-x:auto"><table class="ftbl"><thead><tr><th>Dataset</th><th>Best method</th><th>Setelan</th><th>Fitness validasi</th><th>Test accuracy</th><th>Test F1-macro</th><th>Test ROC-AUC</th><th>Features kept</th></tr></thead>'
          f'<tbody>{"".join(rows)}</tbody></table></div>')
 
     # ── Rekomendasi ──
@@ -4968,8 +5140,8 @@ def page_conclusion():
     fast_alg = min(rt_alg.index, key=lambda a: rt_alg[a])
     low_alg = min(fit_alg.index, key=lambda a: fit_alg[a])
     nuance = ""
-    if low_alg != top_alg:
-        nuance = (f" Catatan: <b>{ALG_SHORT[top_alg]}</b> paling sering jadi yang terbaik per dataset ({int(wins.iloc[0])} dari {n_d}), "
+    if low_alg != top_sc:
+        nuance = (f" Catatan: <b>{ALG_SHORT[top_sc]}</b> paling sering memiliki fitness terendah ({n_top_sc} dari {n_cmb} kombinasi dataset–skenario), "
                   "jadi selisih keduanya kecil dan bergantung dataset.")
     big_d = max(DATASETS, key=lambda d: DATASET_INFO[d]["features"])
     sa_ = _bs[_bs["dataset"] == big_d].groupby("scenario")["accuracy"].mean()
@@ -5086,7 +5258,7 @@ def _diagram_ga() -> str:
     f = _FC("ga", 600, 215, "GA")
     s = f.node("term", "Start"); f.advance(s, 24)
     n1 = f.node("proc", "Initialize population", ["N kromosom × d bit acak", "(MICC: perwakilan cluster)"], n=1); f.advance(n1)
-    n2 = f.node("proc", "Evaluate fitness", ["KNN di validation", "0,8 × error + 0,2 × rasio fitur"], n=2); f.advance(n2, 28)
+    n2 = f.node("proc", "Evaluate fitness", ["KNN (CV dalam 5×)", "0,8 × error + 0,2 × rasio fitur"], n=2); f.advance(n2, 28)
     n3 = f.node("dec", "Stop?", ["gen maks · stagnasi 10", "· fitness 0"], n=3, w=270, h=114); f.advance(n3, 30)
     n4 = f.node("proc", "Elitism", ["2 kromosom terbaik disalin utuh"], n=4); f.advance(n4, 22)
     n5 = f.node("proc", "Tournament selection ×2", ["3 peserta acak, fitness terkecil menang"], n=5); f.advance(n5, 22)
@@ -5111,7 +5283,7 @@ def _diagram_sa() -> str:
     n2 = f.node("proc", "Set temperature", ["T = T0, best = solusi awal"], n=2); f.advance(n2, 28)
     n3 = f.node("dec", "Continue?", ["T > Tf dan iterasi ≤ maks."], n=3, w=250); f.advance(n3, 30)
     n4 = f.node("proc", "Generate neighbor", ["balik tepat 1 bit acak"], n=4); f.advance(n4, 22)
-    n5 = f.node("proc", "Evaluate neighbor", ["fitness KNN di validation"], n=5); f.advance(n5, 22)
+    n5 = f.node("proc", "Evaluate neighbor", ["fitness KNN (CV dalam)"], n=5); f.advance(n5, 22)
     n6 = f.node("proc", "Compute Δ and P", ["Δ = f(neighbor) − f(current)", "P = exp(−10⁴·Δ / T)"], n=6); f.advance(n6, 28)
     n7 = f.node("dec", "Accept?", ["Δ ≤ 0 atau r < P"], n=7, w=220); f.advance(n7, 34)
     la = f.node("proc", "Accept", ["current ← neighbor"], w=150, cx=125, y=f.y)
@@ -5148,7 +5320,7 @@ def _diagram_hy() -> str:
     n4 = f.node("proc", "SA-optimized population", ["hasil terbaik SA menggantikan agen", "= populasi awal GA"], n=4, accent=SA_C, soft="#EAF8FC"); lane_y1 = n4["y"] + n4["h"] + 14
     f.lane(60, lane_y0, 410, lane_y1, "Tahap 1 · SA", SA_C)
     f.y = lane_y1 + 30
-    n5 = f.node("proc", "Evaluate fitness", ["KNN di validation"], n=5); f.advance(n5, 28)
+    n5 = f.node("proc", "Evaluate fitness", ["KNN (CV dalam 5×)"], n=5); f.advance(n5, 28)
     n6 = f.node("dec", "Stop?", ["gen maks · stagnasi 10", "· fitness 0"], n=6, w=270, h=114); f.advance(n6, 30)
     n7 = f.node("proc", "Elitism", ["2 kromosom terbaik disalin utuh"], n=7); f.advance(n7, 22)
     n8 = f.node("proc", "GA reproduction", ["tournament → uniform crossover", "→ bit-flip mutation"], n=8); f.advance(n8, 22)
@@ -5167,9 +5339,9 @@ def _diagram_hy() -> str:
 
 def _svg_pipeline() -> str:
     W, H = 1000, 180
-    items = [("Load data", "3 dataset", "#030712"), ("Split", "60 / 20 / 20 stratified", "#030712"),
-             ("Standardize", "fit di inner-train saja", "#030712"), ("MICC filter", "opsional, filter fitur", "#12A3A7"),
-             ("Search", "GA · SA · Hybrid", "#1F6F85"), ("Test", "skor akhir, sekali saja", "#030712")]
+    items = [("Load data", "3 dataset", "#030712"), ("Split", "CV luar 5 × CV dalam 5", "#030712"),
+             ("Standardize", "fit di data latih", "#030712"), ("MICC filter", "opsional, filter fitur", "#12A3A7"),
+             ("Search", "GA · SA · Hybrid", "#1F6F85"), ("Test", "skor tiap lipatan luar", "#030712")]
     bw, gap, x0, y0, bh = 136, 35.2, 4, 16, 76
     o = ['<defs><filter id="shp" x="-10%" y="-10%" width="120%" height="135%"><feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#171717" flood-opacity=".13"/></filter><marker id="arp" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9CA3AF"/></marker></defs>']
     for i, (t, sub, c) in enumerate(items):
@@ -5185,22 +5357,23 @@ def _svg_pipeline() -> str:
             o.append(f'<path class="fcl" d="M{ax},{y0 + bh / 2} L{ax + gap - 9},{y0 + bh / 2}" stroke="#9CA3AF" stroke-width="2.2" stroke-linecap="round" fill="none" marker-end="url(#arp)"/>')
     # batang pembagian data
     by, bhh = 134, 30
-    segs = [("Inner-train 60%", 0.60, "#030712", "melatih KNN"), ("Validation 20%", 0.20, "#8E6BE0", "fitness"), ("Test 20%", 0.20, "#030712", "skor")]
+    segs = [("Latih", 0.16, "#030712"), ("Latih", 0.16, "#030712"), ("Latih", 0.16, "#030712"), ("Latih", 0.16, "#030712"),
+            ("Validasi", 0.16, "#8E6BE0"), ("Uji · skor", 0.20, "#12A3A7")]
     x = 4
     tot = W - 8
-    for lbl, fr, c, sub in segs:
+    for lbl, fr, c in segs:
         w = tot * fr
         o.append(f'<rect x="{x}" y="{by}" width="{w - 4}" height="{bhh}" rx="13" fill="{c}" filter="url(#shp)"/>'
-                 f'<text x="{x + (w - 4) / 2}" y="{by + 20}" text-anchor="middle" font-size="13" font-weight="500" fill="#fff">{lbl} · {sub}</text>')
+                 f'<text x="{x + (w - 4) / 2}" y="{by + 20}" text-anchor="middle" font-size="13" font-weight="500" fill="#fff">{lbl}</text>')
         x += w
-    o.append(f'<text x="4" y="{by - 8}" font-size="12" font-weight="500" fill="#4B5563">Pembagian data (stratified, satu kali, tetap untuk semua metode)</text>')
+    o.append(f'<text x="4" y="{by - 8}" font-size="12" font-weight="500" fill="#4B5563">Satu dari 5 lipatan luar (diulang 5×). Di dalam data latih: CV 5 lipatan untuk fitness, lalu lipatan uji dipakai sekali.</text>')
     return f'<div class="fcwrap wide"><svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg">{"".join(o)}</svg></div>'
 
 
 def _svg_wrapper() -> str:
     W, H = 1000, 156
     items = [("Mask 0/1", "kromosom / solusi", "#030712"), ("Pilih kolom", "fitur bernilai 1", "#030712"),
-             ("Latih KNN", "di inner-train", "#12A3A7"), ("Prediksi", "di validation", "#12A3A7"),
+             ("Latih KNN", "di lipatan latih", "#12A3A7"), ("Prediksi", "di lipatan validasi", "#12A3A7"),
              ("Error + rasio", "1 − akurasi · n/d", "#B8860B"), ("Fitness", "0,8·error + 0,2·rasio", "#1F6F85")]
     bw, gap, x0, y0, bh = 136, 35.2, 4, 30, 70
     o = ['<defs><filter id="shw" x="-10%" y="-10%" width="120%" height="135%"><feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#171717" flood-opacity=".13"/></filter><marker id="arw" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9CA3AF"/></marker></defs>']
@@ -5262,23 +5435,58 @@ def _algo_tab(algo: str, title: str, ref: str, diagram: str, steps: list, rows: 
     callout("info", "Kriteria berhenti", {"GA": ga_stop, "SA": sa_stop}.get(algo, hy_stop))
 
 
+_MT_CSS = """<style>
+[data-testid="stMain"]:has(.mtk) .page-h{padding:1rem 1.5rem!important;margin:0 0 .7rem!important}
+[data-testid="stMain"]:has(.mtk) .page-h .eyebrow{font-size:.78rem!important;padding:.3rem .7rem!important;margin-bottom:.4rem!important}
+[data-testid="stMain"]:has(.mtk) .page-h h1{font-size:1.9rem!important;margin:0 0 .3rem!important;line-height:1.1!important}
+[data-testid="stMain"]:has(.mtk) .page-h .lead{font-size:.88rem!important;line-height:1.45!important}
+[data-testid="stMain"]:has(.mtk) .card{padding:.9rem 1.1rem!important;margin-bottom:.6rem!important}
+[data-testid="stMain"]:has(.mtk) .card-h{margin-bottom:.4rem!important}
+[data-testid="stMain"]:has(.mtk) .card-h h3{font-size:1.02rem!important}
+[data-testid="stMain"]:has(.mtk) .card-h>span{font-size:.78rem!important}
+[data-testid="stMain"]:has(.mtk) .card p,[data-testid="stMain"]:has(.mtk) .card li,[data-testid="stMain"]:has(.mtk) .small{font-size:.84rem!important;line-height:1.5!important}
+[data-testid="stMain"]:has(.mtk) .plist{line-height:1.5!important}
+[data-testid="stMain"]:has(.mtk) .plist li{font-size:.84rem!important;margin-bottom:.2rem!important}
+[data-testid="stMain"]:has(.mtk) .refline{margin:0 0 .5rem!important;font-size:.82rem!important}
+[data-testid="stMain"]:has(.mtk) .refline b{font-size:.95rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep{padding:.35rem .2rem!important;gap:.6rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep .mn{flex-basis:1.4rem!important;height:1.4rem!important;font-size:.74rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep b{font-size:.9rem!important}
+[data-testid="stMain"]:has(.mtk) .mstep p{font-size:.8rem!important;line-height:1.42!important;margin:.05rem 0 0!important}
+[data-testid="stMain"]:has(.mtk) .callout{padding:.6rem .9rem!important;margin:.3rem 0 .6rem!important}
+[data-testid="stMain"]:has(.mtk) .callout span.tx{font-size:.82rem!important;line-height:1.5!important}
+[data-testid="stMain"]:has(.mtk) .callout>div:last-child>b:first-child{font-size:.9rem!important}
+[data-testid="stMain"]:has(.mtk) .ftbl th{padding:.4rem .6rem!important;font-size:.76rem!important}
+[data-testid="stMain"]:has(.mtk) .ftbl td{padding:.4rem .6rem!important;font-size:.8rem!important;line-height:1.35!important}
+[data-testid="stMain"]:has(.mtk) .fcell{padding:.6rem .8rem!important}.fcell b{font-size:.84rem!important}
+[data-testid="stMain"]:has(.mtk) .fcell p{font-size:.8rem!important;line-height:1.4!important}
+[data-testid="stMain"]:has(.mtk) .fml{font-size:.8rem!important;white-space:normal!important;overflow-wrap:anywhere}
+[data-testid="stMain"]:has(.mtk) .fgrid{gap:.6rem!important}
+[data-testid="stMain"]:has(.mtk) .sec-h{margin:.8rem 0 .4rem!important}
+[data-testid="stMain"]:has(.mtk) .sec-h h2{font-size:1.15rem!important}
+[data-testid="stMain"]:has(.mtk) .sec-h p{font-size:.85rem!important}
+</style><div class="mtk" style="display:none"></div>"""
+
+
 def page_method():
+    html(_MT_CSS)
     page_header("Methodology",
                 "Rancangan eksperimen dan cara kerja tiga metode seleksi fitur. Setiap metode punya diagram alir yang disusun dari jurnal referensi, lalu disesuaikan dengan implementasi penelitian ini.")
     t0, t1, t2, t3, t4, t5 = st.tabs(["Overview", "Genetic Algorithm", "Simulated Annealing", "Hybrid GA–SA", "Parameters", "Formulas"])
 
     with t0:
         n_cfg = {a: PARAMS[PARAMS["algorithm"] == a]["config_id"].nunique() if "algorithm" in PARAMS.columns else "-" for a in ALG_KEYS}
-        html(f'<div class="card"><div class="card-h"><h3>Experiment Pipeline</h3><span>{N_RUNS:,} run · 5 seed</span></div>{_svg_pipeline()}</div>')
+        html(f'<div class="card"><div class="card-h"><h3>Experiment Pipeline</h3><span>{N_RUNS:,} run · 5 seed × 5 lipatan</span></div>{_svg_pipeline()}</div>')
         html(f'<div class="card"><div class="card-h"><h3>How a Subset Gets Its Score</h3><span>wrapper evaluation</span></div>{_svg_wrapper()}'
              '<p class="small" style="margin-top:.2rem">Setiap metode hanya perlu satu hal: skor untuk sebuah subset fitur. Skor itu selalu dihitung dengan cara yang sama, sehingga perbandingan antar metode adil.</p></div>')
         a, b = st.columns(2, gap="medium")
         with a:
             html('<div class="card" style="height:100%"><div class="card-h"><h3>Evaluation Protocol</h3></div><ul class="plist">'
-                 '<li><b>Fitness di validation, skor di test.</b> Test set tidak pernah dipakai saat mencari fitur.</li>'
+                 '<li><b>Nested CV 5 × 5.</b> Fitness dari validasi silang 5 lipatan di dalam data latih. Skor akhir dari lipatan uji luar yang tidak pernah dipakai saat mencari fitur, dirata-ratakan lintas 5 lipatan.</li>'
                  '<li><b>5 seed</b> per kombinasi (42 dan empat lainnya), supaya hasil tidak bergantung keberuntungan satu run.</li>'
                  '<li><b>Pemilihan terbaik</b> berdasarkan fitness validasi terendah, bukan skor test.</li>'
-                 '<li><b>Nilai k KNN</b> dikalibrasi di validation (halaman KNN, bagian C), lalu beberapa nilai k diuji.</li></ul></div>')
+                 '<li><b>Nilai k KNN</b> dikalibrasi dengan CV dalam (halaman KNN, bagian C), lalu beberapa nilai k diuji.</li>'
+                 '<li><b>Metrik uji:</b> akurasi, F1-macro, dan ROC-AUC (dari proporsi tetangga per kelas), dilaporkan sebagai rata-rata ± simpangan baku antar lipatan.</li></ul></div>')
         with b:
             html('<div class="card" style="height:100%"><div class="card-h"><h3>Two Scenarios, One Baseline</h3></div><ul class="plist">'
                  '<li><b>All features (Direct):</b> metode mencari di seluruh fitur, populasi awal acak.</li>'
@@ -5288,7 +5496,7 @@ def page_method():
 
     ga_steps = [
         ((1, "Initialize Population"), "N kromosom, tiap kromosom d bit (1 = fitur dipakai). Di skenario Direct bit diisi acak. Di MICC + Clustering populasi awal berasal dari perwakilan cluster supaya tersebar lebih merata."),
-        ((2, "Evaluate Fitness"), "Fitur bernilai 1 dipilih, KNN dilatih di inner-train lalu menebak validation. Fitness = 0,8 × error + 0,2 × rasio fitur. Makin kecil makin baik."),
+        ((2, "Evaluate Fitness"), "Fitur bernilai 1 dipilih, KNN dilatih di lipatan latih dalam lalu menebak lipatan validasinya (CV 5 lipatan, errornya dirata-ratakan). Fitness = 0,8 × error + 0,2 × rasio fitur. Makin kecil makin baik."),
         ((3, "Stopping Check"), "Berhenti bila generasi maksimum tercapai, fitness terbaik tidak membaik selama 10 generasi, atau fitness mencapai 0. Kalau tidak, evolusi berlanjut."),
         ((4, "Elitism"), "Dua kromosom terbaik disalin utuh ke generasi berikutnya (EliteCount = 2) sehingga solusi terbaik tidak hilang."),
         ((5, "Tournament Selection"), "Tiga kromosom acak diadu, fitness terkecil menang. Dilakukan dua kali untuk mendapat dua induk."),
@@ -5339,11 +5547,11 @@ def page_method():
                   "dan selisih fitness diskalakan 10⁴ karena selisih aslinya sangat kecil dibanding suhu awal.")
 
     hy_steps = [
-        ((1, "MICC Filter"), "Hanya di skenario MICC + Clustering. Skor = 0,9 × MI − 0,1 × rata-rata |PCC|, lalu hanya top-d fitur yang diteruskan (WDBC 20, SPECTF 30, Leukemia 500). Dihitung dari inner-train saja."),
+        ((1, "MICC Filter"), "Hanya di skenario MICC + Clustering. Skor = 0,9 × MI − 0,1 × rata-rata |PCC|, lalu hanya top-d fitur yang diteruskan (WDBC 20, SPECTF 30, Leukemia 500). Dihitung dari data latih lipatan luar saja."),
         ((2, "Clustering Initialization"), "Dibuat 4N mask acak dan N pusat cluster acak. Tiap kandidat masuk cluster dengan similarity tertinggi (0,7 / jarak Hamming + 0,3 / selisih akurasi). Wakil cluster = anggota terbaik yang fitness-nya di bawah rata-rata cluster. Skenario Direct memakai populasi acak."),
         ((3, "SA on Every Agent"), "Tahap 1. Setiap agen populasi awal menjadi solusi awal SA: balik 1 bit, terima dengan aturan Metropolis, suhu didinginkan geometrik, sebanyak sa_iters langkah. Ini sama dengan alur tab Simulated Annealing, dijalankan sekali per agen."),
         ((4, "SA-Optimized Population"), "Solusi terbaik SA menggantikan agen asalnya (best-so-far tidak pernah lebih buruk dari awal). Kumpulan hasilnya menjadi populasi awal GA."),
-        ((5, "Evaluate Fitness"), "Tahap 2 (GA) dimulai. Seluruh populasi dievaluasi dengan KNN di validation."),
+        ((5, "Evaluate Fitness"), "Tahap 2 (GA) dimulai. Seluruh populasi dievaluasi dengan KNN (CV dalam 5 lipatan)."),
         ((6, "Stopping Check"), "Berhenti bila generasi maksimum tercapai, tidak ada perbaikan selama 10 generasi, atau fitness 0."),
         ((7, "Elitism"), "Dua individu terbaik langsung dibawa ke generasi berikutnya."),
         ((8, "GA Reproduction"), "Tournament (3 peserta), uniform crossover, lalu bit-flip mutation, persis seperti tab Genetic Algorithm. pc dan pm bisa Tetap atau Adaptif."),
@@ -5381,9 +5589,9 @@ def page_method():
         _frac = lambda n, d: f'<span class="fr"><span>{n}</span><span>{d}</span></span>'
         forms = [
             ("Fitness", f"fitness = {ALPHA} × error_KNN + {BETA} × (fitur_terpilih / fitur_total)", "Makin kecil makin baik. Mask kosong diperbaiki dengan satu bit acak."),
-            ("Mutual Information (MI)", "MI(X, Y) = Σ<sub>x</sub> Σ<sub>y</sub> P(x, y) · log " + _frac("P(x, y)", "P(x) · P(y)"), "P(x, y) adalah probabilitas bersama X dan Y, sedangkan P(x) dan P(y) adalah probabilitas marginalnya. Makin besar MI, makin informatif fitur terhadap kelas."),
+            ("Mutual Information (MI)", "MI(X, Y) = ψ(N) + ⟨ψ(k<sub>i</sub>)⟩ − ⟨ψ(N<sub>y<sub>i</sub></sub>)⟩ − ⟨ψ(m<sub>i</sub>)⟩", "Estimasi MI menggunakan K-Nearest Neighbor (k=3). ψ adalah fungsi digamma."),
             ("Korelasi Pearson (PCC)", "r<sub>ij</sub> = " + _frac("Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)(x<sub>kj</sub> − x̄<sub>j</sub>)", "√( Σ<sub>k=1</sub><sup>n</sup> (x<sub>ki</sub> − x̄<sub>i</sub>)² · Σ<sub>k=1</sub><sup>n</sup> (x<sub>kj</sub> − x̄<sub>j</sub>)² )"), "Nilainya antara −1 dan 1. Nilai absolut yang dekat 1 berarti dua fitur sangat berkaitan secara linear."),
-            ("Skor MICC", "MICC<sub>j</sub> = 0.90 · MI<sub>j</sub> − 0.10 · " + _frac("Σ<sub>i≠j</sub> |r<sub>ij</sub>|", "d − 1"), "MI<sub>j</sub> adalah relevansi fitur ke-j terhadap kelas. Suku kedua adalah rata-rata |PCC| fitur ke-j terhadap fitur lain (penalti redundansi), dengan d jumlah fitur. Dihitung dari data inner-train saja."),
+            ("Skor MICC", "MICC<sub>j</sub> = 0.90 · MI<sub>j</sub> − 0.10 · " + _frac("Σ<sub>i≠j</sub> |r<sub>ij</sub>|", "d − 1"), "MI<sub>j</sub> adalah relevansi fitur ke-j terhadap kelas. Suku kedua adalah rata-rata |PCC| fitur ke-j terhadap fitur lain (penalti redundansi), dengan d jumlah fitur. Dihitung dari data latih lipatan luar saja."),
             ("Similarity cluster", "S = 0,7 / (Hamming + ε) + 0,3 / (|Δ akurasi| + ε)", "Dipakai menempatkan kandidat ke cluster terdekat."),
             ("Penerimaan SA", "P = 1 jika Δ ≤ 0, selain itu P = exp(−10⁴·Δ / T)", "Δ = fitness neighbor − fitness saat ini."),
             ("Pendinginan", "T ← T × cooling, berhenti bila T ≤ 0,01", "Pendinginan geometrik."),
