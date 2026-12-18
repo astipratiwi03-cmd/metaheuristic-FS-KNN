@@ -955,6 +955,13 @@ div[data-testid="stColumn"]:has(.card[style*="height:100%"]) [data-testid="stMar
 @media (max-width:1100px){.fgd.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.fgd.two,.fgd.three{grid-template-columns:1fr}}
 .kpis{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))!important}
+.kpis.k6{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:.55rem!important}
+.kpis.k6 .kpi{padding:.7rem .75rem!important}
+.kpis.k6 .kpi-top{font-size:.8rem!important;gap:.4rem!important;line-height:1.15}
+.kpis.k6 .kpi-top .ic{width:26px!important;height:26px!important;flex:0 0 26px}
+.kpis.k6 .kpi-top .ic svg{width:14px;height:14px}
+.kpis.k6 .kpi-v{font-size:1.35rem!important;margin:.35rem 0 .1rem!important;white-space:nowrap}
+.kpis.k6 .kpi-s{font-size:.76rem!important;line-height:1.35}
 .kpi-top{white-space:normal}
 .fcwrap.wide{overflow-x:auto}
 /* ── Why Select Features ── */
@@ -1734,8 +1741,8 @@ def kpi_row(items: list[tuple], cols: int | None = None):
             f'<div class="kpi" style="--c:{c};--bgc:{rgba(c, .1)}"><div class="kpi-top"><span class="ic">{SVG.get(ic, "")}</span>{lbl}</div>'
             f'<div class="kpi-v">{val}</div><div class="kpi-s">{sub}</div></div>'
         )
-    _st = f' style="grid-template-columns:repeat({cols},minmax(0,1fr))!important"' if cols else ""
-    html(f'<div class="kpis"{_st}>{"".join(parts)}</div>')
+    _cls = f" k{cols}" if cols else ""
+    html(f'<div class="kpis{_cls}">{"".join(parts)}</div>')
 
 
 def score_bars(items: list[tuple]) -> str:
@@ -4198,16 +4205,17 @@ def page_results():
         fit_ = float(GM["fitness_validation"])
         base_auc = _baseline_metric(DS, KVAL, "roc_auc")
         base_f1 = _baseline_metric(DS, KVAL, "f1_macro")
-        auc_sub = "Skor KNN memisahkan kelas (0,5 = acak, 1 = sempurna)" + (f" · KNN semua fitur: {base_auc:.3f}" if base_auc is not None else "")
-        f1_sub = "Adil untuk kelas yang tidak seimbang" + (f" · KNN semua fitur: {base_f1:.3f}" if base_f1 is not None else "")
+        auc_sub = f"Semua fitur: {base_auc:.3f}" if base_auc is not None else "Skor pemisah kelas"
+        f1_sub = f"Semua fitur: {base_f1:.3f}" if base_f1 is not None else "Adil untuk kelas tak seimbang"
+        base_txt = (f"Semua fitur: {base_acc * 100:.1f}% ({(acc - base_acc) * 100:+.1f})" if base_acc is not None else "Baseline belum tersedia")
         kpi_row([
-            (AMBER, "award", "Fitness validation", f"{fit_:.4f}", "Makin kecil makin baik · 0,8 × galat + 0,2 × proporsi fitur"),
-            (BLUE, "chart", "Test accuracy", f"{acc * 100:.1f}%", base_txt),
+            (AMBER, "award", "Fitness", f"{fit_:.4f}", "Makin kecil makin baik"),
+            (BLUE, "chart", "Accuracy", f"{acc * 100:.1f}%", base_txt),
             (TURQ, "target", "F1-macro", f"{f1_:.3f}", f1_sub),
             (PINK, "compass", "ROC-AUC", f"{auc_}", auc_sub),
-            (PINK, "filter", "Features used", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}% dari semua fitur"),
+            (PINK, "filter", "Features", f"{nsel:.0f} of {n_orig:,}", f"Reduksi {red:.1f}%"),
             (LAV, "clock", "Search time", f"{rt:.1f} s", f"Rata-rata {len(runs_match)} seed"),
-        ], cols=3)
+        ], cols=6)
 
         c1, c2 = st.columns([1.5, 1], gap="medium")
         with c1:
